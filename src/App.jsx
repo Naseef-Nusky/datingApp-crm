@@ -18,6 +18,7 @@ import ConversationThread from './pages/ConversationThread';
 import Payments from './pages/Payments';
 import StreamerEngagement from './pages/StreamerEngagement';
 import CrmRouteGuard from './components/CrmRouteGuard';
+import AiCompanions from './pages/AiCompanions';
 
 const ProtectedRoute = ({ children }) => {
   const { admin, loading } = useAuth();
@@ -78,6 +79,7 @@ function App() {
                     <Route path="/conversations/:chatId" element={<ConversationThread />} />
                     <Route path="/payments" element={<Payments />} />
                     <Route path="/streamer-engagement" element={<StreamerEngagement />} />
+                    <Route path="/ai-companions" element={<AiCompanions />} />
                     <Route path="/settings" element={<Settings />} />
                   </Routes>
                   </CrmRouteGuard>

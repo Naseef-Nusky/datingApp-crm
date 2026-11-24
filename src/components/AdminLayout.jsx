@@ -22,6 +22,7 @@ import {
   FaClock,
   FaUserPlus,
   FaUserSecret,
+  FaRobot,
 } from 'react-icons/fa';
 import { useAuth } from '../context/AuthContext';
 import CrmNotifications from './CrmNotifications';
@@ -114,6 +115,7 @@ const AdminLayout = ({ children }) => {
   const conversationItem = { path: '/conversations', icon: FaComments, label: 'Conversations', permission: () => true };
   const paymentsItem = { path: '/payments', icon: FaCreditCard, label: 'Subscription & Refill Payments', permission: () => true };
   const streamerEngagementItem = { path: '/streamer-engagement', icon: FaClock, label: 'Streamer engagement', permission: () => true };
+  const aiCompanionsItem = { path: '/ai-companions', icon: FaRobot, label: 'AI Companions', permission: () => true };
   const allPathsForHeader = [
     ...topMenuItems,
     ...usersItems,
@@ -122,6 +124,7 @@ const AdminLayout = ({ children }) => {
     conversationItem,
     paymentsItem,
     streamerEngagementItem,
+    aiCompanionsItem,
     ...bottomMenuItems,
     ...(streamerCrm ? [{ path: '/users/new', label: 'New users' }] : []),
   ];
@@ -330,6 +333,19 @@ const AdminLayout = ({ children }) => {
                 >
                   <FaClock className="text-xl flex-shrink-0" />
                   {showNavLabels && <span>Streamer engagement</span>}
+                </Link>
+              </li>
+            )}
+
+            {fullCrm && (
+              <li>
+                <Link
+                  to="/ai-companions"
+                  onClick={closeMobileNav}
+                  className={navLinkClass(location.pathname === '/ai-companions')}
+                >
+                  <FaRobot className="text-xl flex-shrink-0" />
+                  {showNavLabels && <span>AI Companions</span>}
                 </Link>
               </li>
             )}
