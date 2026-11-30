@@ -498,10 +498,10 @@ const Users = ({ defaultTypeFilter, newUsersOnly = false, dummyUsersOnly = false
   const handleDeleteSelected = async () => {
     if (!canDeleteUsers()) return;
     const ids = selectedUserIds.filter((id) =>
-      filteredUsers.some((u) => u.id === id)
+      filteredUsers.some((u) => u.id === id && !u.isAiCompanion)
     );
     if (!ids.length) {
-      alert('Select at least one user.');
+      alert('Select at least one user (AI companions cannot be deleted).');
       return;
     }
     if (
@@ -865,13 +865,17 @@ const Users = ({ defaultTypeFilter, newUsersOnly = false, dummyUsersOnly = false
                 <tr key={user.id} className="hover:bg-gray-50">
                   {canDeleteUsers() && (
                     <td className="px-3 py-4 whitespace-nowrap align-middle">
-                      <input
-                        type="checkbox"
-                        checked={selectedUserIds.includes(user.id)}
-                        onChange={() => toggleSelectUser(user.id)}
-                        className="rounded border-gray-300 text-red-600 focus:ring-red-500"
-                        aria-label={`Select ${user.email}`}
-                      />
+                      {user.isAiCompanion ? (
+                        <span className="text-gray-300 text-xs">—</span>
+                      ) : (
+                        <input
+                          type="checkbox"
+                          checked={selectedUserIds.includes(user.id)}
+                          onChange={() => toggleSelectUser(user.id)}
+                          className="rounded border-gray-300 text-red-600 focus:ring-red-500"
+                          aria-label={`Select ${user.email}`}
+                        />
+                      )}
                     </td>
                   )}
                   <td className="px-6 py-4 whitespace-nowrap">
@@ -1037,7 +1041,7 @@ const Users = ({ defaultTypeFilter, newUsersOnly = false, dummyUsersOnly = false
                             <span>Edit</span>
                           </button>
                         )}
-                        {canDeleteUsers() && (
+                        {canDeleteUsers() && !user.isAiCompanion && (
                           <button
                             type="button"
                             onClick={() => handleDeleteUser(user.id)}

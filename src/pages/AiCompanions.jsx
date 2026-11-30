@@ -313,12 +313,30 @@ function PreviewModal({ companion, gifts, onClose, onEdit }) {
                 </span>
                 <span
                   className={`text-[10px] px-1.5 py-0.5 rounded-full ${
-                    companion.isActive
+                    companion.profile?.isOnline
                       ? 'bg-green-100 text-green-800'
-                      : 'bg-gray-200 text-gray-600'
+                      : 'bg-gray-100 text-gray-600'
                   }`}
                 >
-                  {companion.isActive ? 'Active' : 'Paused'}
+                  {companion.profile?.isOnline ? 'Online' : 'Offline'}
+                </span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                    companion.isActive
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
+                  {companion.isActive ? 'Active' : 'Inactive'}
+                </span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                    companion.isVerified
+                      ? 'bg-blue-100 text-blue-800'
+                      : 'bg-gray-100 text-gray-600'
+                  }`}
+                >
+                  {companion.isVerified ? 'Verified' : 'Unverified'}
                 </span>
               </div>
               <p className="text-xs text-gray-500 mt-0.5 capitalize">
@@ -518,6 +536,24 @@ export default function AiCompanions() {
     }
   };
 
+  const toggleOnline = async (id, currentlyOnline) => {
+    try {
+      await axios.put(`/api/admin/ai-companions/${id}`, { isOnline: !currentlyOnline });
+      await load();
+    } catch (e) {
+      alert(e.response?.data?.message || 'Failed to update online status');
+    }
+  };
+
+  const toggleVerified = async (id, currentlyVerified) => {
+    try {
+      await axios.put(`/api/admin/ai-companions/${id}`, { isVerified: !currentlyVerified });
+      await load();
+    } catch (e) {
+      alert(e.response?.data?.message || 'Failed to update verification');
+    }
+  };
+
   const openEdit = (c) => {
     setPreviewId(null);
     setEditingId(c.id);
@@ -632,56 +668,105 @@ export default function AiCompanions() {
               No AI companions yet. Create one or run the seed script.
             </p>
           )}
-          {companions.map((c) => (
-            <div
-              key={c.id}
-              className="bg-white border border-gray-200 rounded-lg sm:rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="font-semibold text-gray-900 flex flex-wrap items-center gap-1.5 sm:gap-2 text-sm sm:text-base">
-                  <span className="truncate">{c.profile?.firstName || 'Companion'}</span>
-                  <span className="text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-800">
-                    AI
-                  </span>
-                  <span className="text-[10px] sm:text-xs text-gray-500">
-                    {c.profile?.gender} · {c.profile?.age}
-                  </span>
+          {companions.map((c) => {
+            const online = !!c.profile?.isOnline;
+            return (
+              <div
+                key={c.id}
+                className="bg-white border border-gray-200 rounded-lg sm:rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-gray-900 flex flex-wrap items-center gap-1.5 sm:gap-2 text-sm sm:text-base">
+                    <span className="truncate">{c.profile?.firstName || 'Companion'}</span>
+                    <span className="text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-800">
+                      AI
+                    </span>
+                    <span
+                      className={`text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full ${
+                        online ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
+                      }`}
+                    >
+                      {online ? 'Online' : 'Offline'}
+                    </span>
+                    <span
+                      className={`text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full ${
+                        c.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {c.isActive ? 'Active' : 'Inactive'}
+                    </span>
+                    <span
+                      className={`text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full ${
+                        c.isVerified ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-600'
+                      }`}
+                    >
+                      {c.isVerified ? 'Verified' : 'Unverified'}
+                    </span>
+                    <span className="text-[10px] sm:text-xs text-gray-500">
+                      {c.profile?.gender} · {c.profile?.age}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-gray-600 mt-1 line-clamp-2">
+                    {c.persona?.characterBrief || c.profile?.bio || '—'}
+                  </p>
+                  <p className="text-[10px] sm:text-xs text-gray-400 mt-1">
+                    Gift timing: {c.persona?.giftSuggestMinHours ?? 72}h · min days{' '}
+                    {c.persona?.giftSuggestMinActiveDays ?? 2}
+                  </p>
                 </div>
-                <p className="text-xs sm:text-sm text-gray-600 mt-1 line-clamp-2">
-                  {c.persona?.characterBrief || c.profile?.bio || '—'}
-                </p>
-                <p className="text-[10px] sm:text-xs text-gray-400 mt-1">
-                  Gift timing: {c.persona?.giftSuggestMinHours ?? 72}h · min days{' '}
-                  {c.persona?.giftSuggestMinActiveDays ?? 2}
-                </p>
+                <div className="flex flex-wrap gap-1.5 w-full sm:w-auto sm:justify-end">
+                  <button
+                    type="button"
+                    onClick={() => openPreview(c)}
+                    className={`${actionBtn} flex-1 sm:flex-none bg-white border border-gray-200 text-gray-700`}
+                  >
+                    Preview
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEdit(c)}
+                    className={`${actionBtn} flex-1 sm:flex-none bg-blue-600 text-white`}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleOnline(c.id, online)}
+                    className={`${actionBtn} flex-1 sm:flex-none ${
+                      online
+                        ? 'bg-green-100 text-green-800'
+                        : 'bg-gray-100 text-gray-700 border border-gray-200'
+                    }`}
+                    title={online ? 'Set offline' : 'Set online'}
+                  >
+                    {online ? 'Set offline' : 'Set online'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleActive(c.id, c.isActive)}
+                    className={`${actionBtn} flex-1 sm:flex-none ${
+                      c.isActive ? 'bg-red-50 text-red-700' : 'bg-green-100 text-green-800'
+                    }`}
+                    title={c.isActive ? 'Deactivate' : 'Activate'}
+                  >
+                    {c.isActive ? 'Deactivate' : 'Activate'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleVerified(c.id, c.isVerified)}
+                    className={`${actionBtn} flex-1 sm:flex-none ${
+                      c.isVerified
+                        ? 'bg-blue-50 text-blue-700'
+                        : 'bg-indigo-600 text-white'
+                    }`}
+                    title={c.isVerified ? 'Unverify' : 'Verify'}
+                  >
+                    {c.isVerified ? 'Unverify' : 'Verify'}
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap gap-1.5 w-full sm:w-auto sm:justify-end">
-                <button
-                  type="button"
-                  onClick={() => openPreview(c)}
-                  className={`${actionBtn} flex-1 sm:flex-none bg-white border border-gray-200 text-gray-700`}
-                >
-                  Preview
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openEdit(c)}
-                  className={`${actionBtn} flex-1 sm:flex-none bg-blue-600 text-white`}
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleActive(c.id, c.isActive)}
-                  className={`${actionBtn} flex-1 sm:flex-none ${
-                    c.isActive ? 'bg-green-100 text-green-800' : 'bg-gray-200 text-gray-700'
-                  }`}
-                >
-                  {c.isActive ? 'Active · pause' : 'Paused · activate'}
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
