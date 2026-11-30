@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import ImageCropEditor from '../components/ImageCropEditor';
+import {
+  PROFILE_IMAGE_ACCEPT,
+  PROFILE_IMAGE_HINT,
+  isAllowedProfileImageFile,
+  prepareProfileImageForUpload,
+} from '../utils/profileImage';
 
 const emptyCreateForm = {
   firstName: '',
@@ -19,6 +26,7 @@ const emptyCreateForm = {
   favouriteGiftIds: [],
 };
 
+const MAX_AI_PHOTOS = 3;
 const inputClass = 'w-full border rounded-md px-2.5 py-1.5 text-sm';
 const labelClass = 'block text-xs sm:text-sm font-medium mb-1';
 
@@ -27,6 +35,155 @@ function photoUrl(companion) {
   if (!Array.isArray(photos) || !photos.length) return null;
   const first = photos[0];
   return typeof first === 'string' ? first : first?.url || null;
+}
+
+function normalizePhotoList(photos) {
+  if (!Array.isArray(photos)) return [];
+  return photos
+    .map((p) => {
+      if (typeof p === 'string') return { url: p, isPublic: true };
+      if (p?.url) return { ...p, url: p.url };
+      return null;
+    })
+    .filter(Boolean);
+}
+
+async function uploadPhotosForUser(userId, files) {
+  for (const file of files) {
+    const fd = new FormData();
+    fd.append('photo', file);
+    await axios.post(`/api/admin/profiles/${userId}/photos/add`, fd);
+  }
+}
+
+/** Upload & crop up to 3 profile photos for create/edit AI companions */
+function AiPhotoUploader({ existing = [], onExistingChange, pending = [], onPendingChange }) {
+  const [cropSource, setCropSource] = useState(null);
+  const total = existing.length + pending.length;
+  const canAdd = total < MAX_AI_PHOTOS;
+
+  const handleSelect = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!canAdd) {
+      alert(`You can upload up to ${MAX_AI_PHOTOS} photos.`);
+      return;
+    }
+    if (!isAllowedProfileImageFile(file)) {
+      alert(`Please select a supported image (${PROFILE_IMAGE_HINT})`);
+      return;
+    }
+    try {
+      const ready = await prepareProfileImageForUpload(file);
+      setCropSource((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(ready);
+      });
+    } catch (err) {
+      console.error('Photo prepare error:', err);
+      alert('Could not open this photo. Try JPG or PNG.');
+    }
+  };
+
+  const handleCropConfirm = (file) => {
+    setCropSource((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    if (existing.length + pending.length >= MAX_AI_PHOTOS) return;
+    onPendingChange([
+      ...pending,
+      { file, preview: URL.createObjectURL(file) },
+    ]);
+  };
+
+  const handleCropCancel = () => {
+    setCropSource((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  };
+
+  return (
+    <div className="space-y-2">
+      <label className={labelClass}>
+        Profile photos <span className="font-normal text-gray-500">({total}/{MAX_AI_PHOTOS})</span>
+      </label>
+
+      {cropSource ? (
+        <ImageCropEditor
+          imageSrc={cropSource}
+          aspect={3 / 4}
+          onConfirm={handleCropConfirm}
+          onCancel={handleCropCancel}
+        />
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-2">
+            {existing.map((p, idx) => (
+              <div
+                key={`ex-${p.url}-${idx}`}
+                className="relative w-20 h-24 sm:w-24 sm:h-28 rounded-lg overflow-hidden bg-gray-100 border border-gray-200"
+              >
+                <img src={p.url} alt="" className="w-full h-full object-cover" />
+                {onExistingChange && (
+                  <button
+                    type="button"
+                    className="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-black/60 text-white text-[10px]"
+                    onClick={() => onExistingChange(existing.filter((_, i) => i !== idx))}
+                  >
+                    Remove
+                  </button>
+                )}
+                {idx === 0 && (
+                  <span className="absolute bottom-1 left-1 px-1 rounded bg-black/50 text-white text-[9px]">
+                    Main
+                  </span>
+                )}
+              </div>
+            ))}
+            {pending.map((p, idx) => (
+              <div
+                key={`pend-${idx}`}
+                className="relative w-20 h-24 sm:w-24 sm:h-28 rounded-lg overflow-hidden bg-gray-100 border border-indigo-200"
+              >
+                <img src={p.preview} alt="" className="w-full h-full object-cover" />
+                <button
+                  type="button"
+                  className="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-black/60 text-white text-[10px]"
+                  onClick={() => {
+                    URL.revokeObjectURL(p.preview);
+                    onPendingChange(pending.filter((_, i) => i !== idx));
+                  }}
+                >
+                  Remove
+                </button>
+                <span className="absolute bottom-1 left-1 px-1 rounded bg-indigo-600/80 text-white text-[9px]">
+                  New
+                </span>
+              </div>
+            ))}
+            {canAdd && (
+              <label className="w-20 h-24 sm:w-24 sm:h-28 rounded-lg border-2 border-dashed border-gray-300 flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/40 text-gray-500">
+                <span className="text-lg leading-none">+</span>
+                <span className="text-[10px] text-center px-1">Upload</span>
+                <input
+                  type="file"
+                  accept={PROFILE_IMAGE_ACCEPT}
+                  className="hidden"
+                  onChange={handleSelect}
+                />
+              </label>
+            )}
+          </div>
+          <p className="text-[10px] text-gray-500">
+            Upload & crop up to {MAX_AI_PHOTOS} photos. Supported: {PROFILE_IMAGE_HINT}
+          </p>
+        </>
+      )}
+    </div>
+  );
 }
 
 function companionToEditForm(c) {
@@ -429,7 +586,19 @@ function PreviewModal({ companion, gifts, onClose, onEdit }) {
   );
 }
 
-function EditModal({ companion, form, setForm, gifts, saving, onClose, onSave }) {
+function EditModal({
+  companion,
+  form,
+  setForm,
+  gifts,
+  saving,
+  onClose,
+  onSave,
+  existingPhotos,
+  setExistingPhotos,
+  pendingPhotos,
+  setPendingPhotos,
+}) {
   if (!companion || !form) return null;
 
   return (
@@ -448,6 +617,12 @@ function EditModal({ companion, form, setForm, gifts, saving, onClose, onSave })
           </button>
         </div>
         <form onSubmit={onSave} className="p-4 space-y-3 sm:space-y-4">
+          <AiPhotoUploader
+            existing={existingPhotos}
+            onExistingChange={setExistingPhotos}
+            pending={pendingPhotos}
+            onPendingChange={setPendingPhotos}
+          />
           <PersonaFields form={form} setForm={setForm} gifts={gifts} includeActive />
           <div className="flex flex-wrap gap-2 pt-1 sticky bottom-0 bg-white py-3 border-t -mx-4 px-4">
             <button
@@ -484,6 +659,9 @@ export default function AiCompanions() {
   const [form, setForm] = useState(emptyCreateForm);
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState(null);
+  const [editExistingPhotos, setEditExistingPhotos] = useState([]);
+  const [editPendingPhotos, setEditPendingPhotos] = useState([]);
+  const [createPendingPhotos, setCreatePendingPhotos] = useState([]);
   const [previewId, setPreviewId] = useState(null);
   const [chatsCompanion, setChatsCompanion] = useState(null);
   const [chats, setChats] = useState([]);
@@ -559,10 +737,47 @@ export default function AiCompanions() {
     }
   };
 
+  const deleteCompanion = async (c) => {
+    const name = c.profile?.firstName || c.email || 'this AI companion';
+    if (
+      !window.confirm(
+        `Permanently delete ${name}?\n\nThis removes the AI profile, persona, and their chats. This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await axios.delete(`/api/admin/ai-companions/${c.id}`);
+      if (editingId === c.id) {
+        setEditingId(null);
+        setEditForm(null);
+      }
+      if (previewId === c.id) setPreviewId(null);
+      if (chatsCompanion?.id === c.id) {
+        setChatsCompanion(null);
+        setChats([]);
+        setTab('profiles');
+      }
+      await load();
+      alert(`${name} deleted.`);
+    } catch (e) {
+      alert(e.response?.data?.message || 'Failed to delete AI companion');
+    }
+  };
+
+  const clearPendingPhotos = (items) => {
+    items.forEach((p) => {
+      if (p?.preview) URL.revokeObjectURL(p.preview);
+    });
+  };
+
   const openEdit = (c) => {
     setPreviewId(null);
     setEditingId(c.id);
     setEditForm(companionToEditForm(c));
+    setEditExistingPhotos(normalizePhotoList(c.profile?.photos));
+    clearPendingPhotos(editPendingPhotos);
+    setEditPendingPhotos([]);
   };
 
   const openPreview = (c) => {
@@ -611,7 +826,17 @@ export default function AiCompanions() {
         welcomeEnabled: editForm.welcomeEnabled,
         favouriteGiftIds: editForm.favouriteGiftIds,
         isActive: editForm.isActive,
+        photos: editExistingPhotos,
       });
+      if (editPendingPhotos.length) {
+        await uploadPhotosForUser(
+          editingId,
+          editPendingPhotos.map((p) => p.file)
+        );
+      }
+      clearPendingPhotos(editPendingPhotos);
+      setEditPendingPhotos([]);
+      setEditExistingPhotos([]);
       setEditingId(null);
       setEditForm(null);
       await load();
@@ -626,7 +851,16 @@ export default function AiCompanions() {
     e.preventDefault();
     setCreating(true);
     try {
-      await axios.post('/api/admin/ai-companions', form);
+      const res = await axios.post('/api/admin/ai-companions', form);
+      const userId = res.data?.user?.id;
+      if (userId && createPendingPhotos.length) {
+        await uploadPhotosForUser(
+          userId,
+          createPendingPhotos.map((p) => p.file)
+        );
+      }
+      clearPendingPhotos(createPendingPhotos);
+      setCreatePendingPhotos([]);
       setForm(emptyCreateForm);
       await load();
       setTab('profiles');
@@ -661,7 +895,6 @@ export default function AiCompanions() {
       <div className="flex flex-wrap gap-1.5 sm:gap-2 mb-4 sm:mb-6 overflow-x-auto pb-1 -mx-1 px-1">
         {[
           ['profiles', 'Profiles'],
-          ['chats', chatsCompanion ? `Chats · ${chatsCompanion.profile?.firstName || 'AI'}` : 'Chats'],
           ['callbacks', `Callbacks (${callbacks.length})`],
           ['create', 'Create'],
         ].map(([key, label]) => (
@@ -687,6 +920,9 @@ export default function AiCompanions() {
 
       {!loading && tab === 'profiles' && (
         <div className="space-y-2 sm:space-y-3">
+          <p className="text-xs sm:text-sm text-gray-500">
+            {companions.length} AI companion{companions.length === 1 ? '' : 's'}
+          </p>
           {companions.length === 0 && (
             <p className="text-gray-500 text-sm">
               No AI companions yet. Create one or run the seed script.
@@ -694,49 +930,86 @@ export default function AiCompanions() {
           )}
           {companions.map((c) => {
             const online = !!c.profile?.isOnline;
+            const img = photoUrl(c);
+            const photos = Array.isArray(c.profile?.photos) ? c.profile.photos : [];
             return (
               <div
                 key={c.id}
                 className="bg-white border border-gray-200 rounded-lg sm:rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3"
               >
-                <div className="min-w-0 flex-1">
-                  <div className="font-semibold text-gray-900 flex flex-wrap items-center gap-1.5 sm:gap-2 text-sm sm:text-base">
-                    <span className="truncate">{c.profile?.firstName || 'Companion'}</span>
-                    <span className="text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-800">
-                      AI
-                    </span>
-                    <span
-                      className={`text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full ${
-                        online ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
-                      }`}
-                    >
-                      {online ? 'Online' : 'Offline'}
-                    </span>
-                    <span
-                      className={`text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full ${
-                        c.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {c.isActive ? 'Active' : 'Inactive'}
-                    </span>
-                    <span
-                      className={`text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full ${
-                        c.isVerified ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-600'
-                      }`}
-                    >
-                      {c.isVerified ? 'Verified' : 'Unverified'}
-                    </span>
-                    <span className="text-[10px] sm:text-xs text-gray-500">
-                      {c.profile?.gender} · {c.profile?.age}
-                    </span>
+                <div className="min-w-0 flex-1 flex gap-3 items-start">
+                  <button
+                    type="button"
+                    onClick={() => openPreview(c)}
+                    className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-gray-100 shrink-0 flex items-center justify-center border border-gray-200"
+                    title="Preview profile"
+                  >
+                    {img ? (
+                      <img src={img} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-lg text-gray-400 font-semibold">
+                        {(c.profile?.firstName || '?').slice(0, 1)}
+                      </span>
+                    )}
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-gray-900 flex flex-wrap items-center gap-1.5 sm:gap-2 text-sm sm:text-base">
+                      <span className="truncate">{c.profile?.firstName || 'Companion'}</span>
+                      <span className="text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-800">
+                        AI
+                      </span>
+                      <span
+                        className={`text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full ${
+                          online ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
+                        }`}
+                      >
+                        {online ? 'Online' : 'Offline'}
+                      </span>
+                      <span
+                        className={`text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full ${
+                          c.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {c.isActive ? 'Active' : 'Inactive'}
+                      </span>
+                      <span
+                        className={`text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full ${
+                          c.isVerified ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-600'
+                        }`}
+                      >
+                        {c.isVerified ? 'Verified' : 'Unverified'}
+                      </span>
+                      <span className="text-[10px] sm:text-xs text-gray-500">
+                        {c.profile?.gender} · {c.profile?.age}
+                        {photos.length ? ` · ${photos.length} photo${photos.length === 1 ? '' : 's'}` : ''}
+                      </span>
+                    </div>
+                    {photos.length > 1 && (
+                      <div className="flex gap-1 mt-1.5 overflow-x-auto pb-0.5">
+                        {photos.slice(0, 3).map((p, idx) => {
+                          const url = typeof p === 'string' ? p : p?.url;
+                          if (!url) return null;
+                          return (
+                            <button
+                              key={`${c.id}-ph-${idx}`}
+                              type="button"
+                              onClick={() => openPreview(c)}
+                              className="w-9 h-9 rounded-md overflow-hidden bg-gray-100 shrink-0 border border-gray-200"
+                            >
+                              <img src={url} alt="" className="w-full h-full object-cover" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <p className="text-xs sm:text-sm text-gray-600 mt-1 line-clamp-2">
+                      {c.persona?.characterBrief || c.profile?.bio || '—'}
+                    </p>
+                    <p className="text-[10px] sm:text-xs text-gray-400 mt-1">
+                      Gift timing: {c.persona?.giftSuggestMinHours ?? 72}h · min days{' '}
+                      {c.persona?.giftSuggestMinActiveDays ?? 2}
+                    </p>
                   </div>
-                  <p className="text-xs sm:text-sm text-gray-600 mt-1 line-clamp-2">
-                    {c.persona?.characterBrief || c.profile?.bio || '—'}
-                  </p>
-                  <p className="text-[10px] sm:text-xs text-gray-400 mt-1">
-                    Gift timing: {c.persona?.giftSuggestMinHours ?? 72}h · min days{' '}
-                    {c.persona?.giftSuggestMinActiveDays ?? 2}
-                  </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5 w-full sm:w-auto sm:justify-end">
                   <button
@@ -793,6 +1066,14 @@ export default function AiCompanions() {
                     title={c.isVerified ? 'Unverify' : 'Verify'}
                   >
                     {c.isVerified ? 'Unverify' : 'Verify'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteCompanion(c)}
+                    className={`${actionBtn} flex-1 sm:flex-none bg-red-600 text-white`}
+                    title="Permanently delete AI companion"
+                  >
+                    Delete
                   </button>
                 </div>
               </div>
@@ -915,6 +1196,11 @@ export default function AiCompanions() {
           onSubmit={createCompanion}
           className="bg-white border rounded-lg sm:rounded-xl p-4 sm:p-6 space-y-3 sm:space-y-4 max-w-2xl"
         >
+          <AiPhotoUploader
+            existing={[]}
+            pending={createPendingPhotos}
+            onPendingChange={setCreatePendingPhotos}
+          />
           <PersonaFields
             form={form}
             setForm={setForm}
@@ -947,7 +1233,14 @@ export default function AiCompanions() {
           setForm={setEditForm}
           gifts={gifts}
           saving={saving}
+          existingPhotos={editExistingPhotos}
+          setExistingPhotos={setEditExistingPhotos}
+          pendingPhotos={editPendingPhotos}
+          setPendingPhotos={setEditPendingPhotos}
           onClose={() => {
+            clearPendingPhotos(editPendingPhotos);
+            setEditPendingPhotos([]);
+            setEditExistingPhotos([]);
             setEditingId(null);
             setEditForm(null);
           }}

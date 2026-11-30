@@ -17,6 +17,7 @@ import {
   FaCreditCard,
   FaCoins,
   FaTimes,
+  FaRobot,
 } from 'react-icons/fa';
 import { useAuth } from '../context/AuthContext';
 import PasswordInput from '../../components/PasswordInput';
@@ -257,6 +258,25 @@ const Users = ({ defaultTypeFilter, newUsersOnly = false, dummyUsersOnly = false
     } catch (error) {
       console.error('Error deleting user:', error);
       alert(error.response?.data?.message || error.response?.data?.error || 'Failed to delete user');
+    }
+  };
+
+  const handleConvertToAi = async (user) => {
+    const name = user.profile?.firstName || user.email || 'this profile';
+    if (
+      !window.confirm(
+        `Convert ${name} to an AI companion?\n\nThey will join AI welcome/re-engage chat. Photos and bio are kept. This cannot be undone from here.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await axios.post(`/api/admin/ai-companions/convert/${user.id}`);
+      fetchUsers();
+      alert(`${name} is now an AI companion. Manage them under AI Companions.`);
+    } catch (error) {
+      console.error('Convert to AI error:', error);
+      alert(error.response?.data?.message || 'Failed to convert profile to AI companion');
     }
   };
 
@@ -911,9 +931,20 @@ const Users = ({ defaultTypeFilter, newUsersOnly = false, dummyUsersOnly = false
                     <div className="text-sm text-gray-900">{user.email}</div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
-                      {user.userType === 'regular' || !user.userType ? 'Real user' : user.userType === 'talent' || user.userType === 'streamer' ? 'Streamer' : user.userType}
-                    </span>
+                    {user.isAiCompanion ? (
+                      <span className="px-2 inline-flex items-center gap-1 text-xs leading-5 font-semibold rounded-full bg-violet-100 text-violet-800">
+                        <FaRobot className="w-3 h-3" />
+                        AI companion
+                      </span>
+                    ) : (
+                      <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
+                        {user.userType === 'regular' || !user.userType
+                          ? 'Real user'
+                          : user.userType === 'talent' || user.userType === 'streamer'
+                            ? 'Streamer'
+                            : user.userType}
+                      </span>
+                    )}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className="text-sm text-gray-900">
@@ -1050,6 +1081,17 @@ const Users = ({ defaultTypeFilter, newUsersOnly = false, dummyUsersOnly = false
                           >
                             <FaTrash className="flex-shrink-0" />
                             <span>Remove</span>
+                          </button>
+                        )}
+                        {canEditUsers() && !user.isAiCompanion && (
+                          <button
+                            type="button"
+                            onClick={() => handleConvertToAi(user)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded text-violet-700 hover:text-violet-900 hover:bg-violet-50"
+                            title="Convert this profile to an AI companion"
+                          >
+                            <FaRobot className="flex-shrink-0" />
+                            <span>Make AI</span>
                           </button>
                         )}
                         {canEditUsers() && (
