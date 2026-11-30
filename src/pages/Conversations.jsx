@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
-import { FaComments, FaSearch, FaEye, FaUser, FaVideo } from 'react-icons/fa';
+import { FaComments, FaSearch, FaEye, FaUser, FaVideo, FaRobot } from 'react-icons/fa';
 import { useAuth } from '../context/AuthContext';
 
 function getDisplayName(user) {
@@ -20,6 +20,7 @@ function getPhotoUrl(user) {
 
 function typeLabel(user) {
   if (!user?.userType) return '';
+  if (user.isAiCompanion) return 'AI';
   const t = user.userType.toLowerCase();
   if (t === 'regular') return 'User';
   if (t === 'streamer' || t === 'talent') return 'Streamer';
@@ -28,21 +29,31 @@ function typeLabel(user) {
 
 export default function Conversations() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { canViewUsers } = useAuth();
   const [conversations, setConversations] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [typeFilter, setTypeFilter] = useState('all'); // all, real, streamers
+  const [typeFilter, setTypeFilter] = useState(searchParams.get('type') || 'all'); // all, real, streamers, ai
+  const [aiId, setAiId] = useState(searchParams.get('aiId') || '');
   const [search, setSearch] = useState('');
 
   useEffect(() => {
+    const t = searchParams.get('type') || 'all';
+    const id = searchParams.get('aiId') || '';
+    setTypeFilter(t);
+    setAiId(id);
+  }, [searchParams]);
+
+  useEffect(() => {
     fetchConversations();
-  }, [typeFilter]);
+  }, [typeFilter, aiId]);
 
   const fetchConversations = async () => {
     try {
       setLoading(true);
       const params = new URLSearchParams();
       if (typeFilter && typeFilter !== 'all') params.set('type', typeFilter);
+      if (typeFilter === 'ai' && aiId) params.set('aiId', aiId);
       const url = params.toString() ? `/api/admin/conversations?${params.toString()}` : '/api/admin/conversations';
       const res = await axios.get(url);
       setConversations(res.data.conversations || []);
@@ -85,13 +96,34 @@ export default function Conversations() {
         </div>
         <select
           value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value;
+            setTypeFilter(next);
+            const params = new URLSearchParams();
+            if (next && next !== 'all') params.set('type', next);
+            if (next === 'ai' && aiId) params.set('aiId', aiId);
+            if (next !== 'ai') params.delete('aiId');
+            setSearchParams(params);
+          }}
           className="rounded-lg border border-gray-200 px-3 py-2 bg-white text-gray-800"
         >
           <option value="all">All conversations</option>
+          <option value="ai">AI companions</option>
           <option value="streamers">With streamers</option>
           <option value="real">Users only</option>
         </select>
+        {aiId && typeFilter === 'ai' && (
+          <button
+            type="button"
+            onClick={() => {
+              setAiId('');
+              setSearchParams({ type: 'ai' });
+            }}
+            className="text-sm text-admin-primary hover:underline"
+          >
+            Clear AI filter
+          </button>
+        )}
       </div>
 
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
@@ -140,11 +172,23 @@ export default function Conversations() {
                     </td>
                     <td className="py-3 px-4">
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gray-100 text-gray-700 text-sm">
-                        {c.user1?.userType === 'streamer' || c.user1?.userType === 'talent' ? <FaVideo className="text-purple-500" /> : <FaUser />}
+                        {c.user1?.isAiCompanion ? (
+                          <FaRobot className="text-violet-500" />
+                        ) : c.user1?.userType === 'streamer' || c.user1?.userType === 'talent' ? (
+                          <FaVideo className="text-purple-500" />
+                        ) : (
+                          <FaUser />
+                        )}
                         {typeLabel(c.user1)}
                       </span>
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gray-100 text-gray-700 text-sm ml-1">
-                        {c.user2?.userType === 'streamer' || c.user2?.userType === 'talent' ? <FaVideo className="text-purple-500" /> : <FaUser />}
+                        {c.user2?.isAiCompanion ? (
+                          <FaRobot className="text-violet-500" />
+                        ) : c.user2?.userType === 'streamer' || c.user2?.userType === 'talent' ? (
+                          <FaVideo className="text-purple-500" />
+                        ) : (
+                          <FaUser />
+                        )}
                         {typeLabel(c.user2)}
                       </span>
                     </td>

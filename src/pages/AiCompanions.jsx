@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 
 const emptyCreateForm = {
@@ -471,6 +472,7 @@ function EditModal({ companion, form, setForm, gifts, saving, onClose, onSave })
 }
 
 export default function AiCompanions() {
+  const navigate = useNavigate();
   const [companions, setCompanions] = useState([]);
   const [callbacks, setCallbacks] = useState([]);
   const [gifts, setGifts] = useState([]);
@@ -483,6 +485,9 @@ export default function AiCompanions() {
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState(null);
   const [previewId, setPreviewId] = useState(null);
+  const [chatsCompanion, setChatsCompanion] = useState(null);
+  const [chats, setChats] = useState([]);
+  const [chatsLoading, setChatsLoading] = useState(false);
 
   const editingCompanion = useMemo(
     () => companions.find((c) => c.id === editingId) || null,
@@ -566,6 +571,24 @@ export default function AiCompanions() {
     setPreviewId(c.id);
   };
 
+  const openChats = async (c) => {
+    setEditingId(null);
+    setPreviewId(null);
+    setChatsCompanion(c);
+    setChats([]);
+    setChatsLoading(true);
+    setTab('chats');
+    try {
+      const res = await axios.get(`/api/admin/ai-companions/${c.id}/chats`);
+      setChats(res.data.conversations || []);
+    } catch (e) {
+      alert(e.response?.data?.message || 'Failed to load chats');
+      setChats([]);
+    } finally {
+      setChatsLoading(false);
+    }
+  };
+
   const saveEdit = async (e) => {
     e.preventDefault();
     if (!editingId || !editForm) return;
@@ -638,6 +661,7 @@ export default function AiCompanions() {
       <div className="flex flex-wrap gap-1.5 sm:gap-2 mb-4 sm:mb-6 overflow-x-auto pb-1 -mx-1 px-1">
         {[
           ['profiles', 'Profiles'],
+          ['chats', chatsCompanion ? `Chats · ${chatsCompanion.profile?.firstName || 'AI'}` : 'Chats'],
           ['callbacks', `Callbacks (${callbacks.length})`],
           ['create', 'Create'],
         ].map(([key, label]) => (
@@ -717,6 +741,13 @@ export default function AiCompanions() {
                 <div className="flex flex-wrap gap-1.5 w-full sm:w-auto sm:justify-end">
                   <button
                     type="button"
+                    onClick={() => openChats(c)}
+                    className={`${actionBtn} flex-1 sm:flex-none bg-violet-600 text-white`}
+                  >
+                    Chats
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => openPreview(c)}
                     className={`${actionBtn} flex-1 sm:flex-none bg-white border border-gray-200 text-gray-700`}
                   >
@@ -767,6 +798,60 @@ export default function AiCompanions() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {!loading && tab === 'chats' && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2 justify-between">
+            <p className="text-sm text-gray-600">
+              {chatsCompanion
+                ? `Conversations for ${chatsCompanion.profile?.firstName || 'AI companion'}`
+                : 'Pick an AI profile and click Chats.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/conversations?type=ai')}
+              className="text-xs sm:text-sm text-admin-primary hover:underline"
+            >
+              View all AI chats
+            </button>
+          </div>
+          {!chatsCompanion && (
+            <p className="text-gray-500 text-sm">
+              Open the Profiles tab and press <strong>Chats</strong> on an AI person.
+            </p>
+          )}
+          {chatsCompanion && chatsLoading && <p className="text-gray-500 text-sm">Loading chats…</p>}
+          {chatsCompanion && !chatsLoading && chats.length === 0 && (
+            <p className="text-gray-500 text-sm">No chats yet for this AI companion.</p>
+          )}
+          {chats.map((row) => (
+            <div
+              key={row.id}
+              className="bg-white border border-gray-200 rounded-lg sm:rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+            >
+              <div className="min-w-0">
+                <p className="font-semibold text-sm sm:text-base text-gray-900">
+                  {row.member?.profile?.firstName || row.member?.email || 'Member'}
+                </p>
+                {row.member?.email && (
+                  <p className="text-[10px] sm:text-xs text-gray-500 break-all">{row.member.email}</p>
+                )}
+                <p className="text-xs text-gray-600 mt-1 line-clamp-2">{row.lastMessage || '—'}</p>
+                <p className="text-[10px] text-gray-400 mt-1">
+                  {row.lastMessageAt ? new Date(row.lastMessageAt).toLocaleString() : '—'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate(`/conversations/${row.id}`)}
+                className={`${actionBtn} bg-admin-primary text-white`}
+              >
+                View chat
+              </button>
+            </div>
+          ))}
         </div>
       )}
 

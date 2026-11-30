@@ -12,6 +12,7 @@ function getDisplayName(user) {
 
 function typeLabel(user) {
   if (!user?.userType) return '';
+  if (user.isAiCompanion) return 'AI';
   const t = user.userType.toLowerCase();
   if (t === 'streamer' || t === 'talent') return 'Streamer';
   if (t === 'regular') return 'User';
