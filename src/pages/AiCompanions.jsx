@@ -20,7 +20,7 @@ const emptyCreateForm = {
   emojiUse: 'light',
   conversationHabits: '',
   giftPreferencesNotes: '',
-  giftSuggestMinMessages: 20,
+  giftSuggestMinMessages: 50,
   welcomeEnabled: true,
   favouriteGiftIds: [],
 };
@@ -198,7 +198,7 @@ function companionToEditForm(c) {
     emojiUse: c.persona?.emojiUse || 'light',
     conversationHabits: c.persona?.conversationHabits || '',
     giftPreferencesNotes: c.persona?.giftPreferencesNotes || '',
-    giftSuggestMinMessages: c.persona?.giftSuggestMinMessages ?? 20,
+    giftSuggestMinMessages: c.persona?.giftSuggestMinMessages ?? 50,
     welcomeEnabled: c.persona?.welcomeEnabled !== false,
     favouriteGiftIds: Array.isArray(c.persona?.favouriteGiftIds)
       ? c.persona.favouriteGiftIds.map(String)
@@ -355,7 +355,7 @@ function PersonaFields({ form, setForm, gifts, includeGender = false, includeAct
           />
         </div>
         <p className="text-[10px] text-amber-800">
-          Counts messages both ways in that chat. Default: 20. Then at most one suggestion per 7 days.
+          Counts messages both ways in that chat. Default: 50. Then at most one suggestion per 7 days.
         </p>
       </div>
 
@@ -513,7 +513,7 @@ function PreviewModal({ companion, gifts, onClose, onEdit }) {
             <div className="rounded-lg border p-3 bg-amber-50/70">
               <p className="font-semibold text-gray-800 mb-1">Gift timing</p>
               <p className="text-gray-600">
-                First suggestion after {companion.persona?.giftSuggestMinMessages ?? 20} chat
+                First suggestion after {companion.persona?.giftSuggestMinMessages ?? 50} chat
                 messages
               </p>
               <p className="text-gray-600 mt-2">
@@ -989,7 +989,7 @@ export default function AiCompanions() {
                       {c.persona?.characterBrief || c.profile?.bio || '—'}
                     </p>
                     <p className="text-[10px] sm:text-xs text-gray-400 mt-1">
-                      Gift after {c.persona?.giftSuggestMinMessages ?? 20} chat messages
+                      Gift after {c.persona?.giftSuggestMinMessages ?? 50} chat messages
                     </p>
                   </div>
                 </div>
