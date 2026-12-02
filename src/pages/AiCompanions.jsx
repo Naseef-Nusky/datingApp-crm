@@ -20,8 +20,7 @@ const emptyCreateForm = {
   emojiUse: 'light',
   conversationHabits: '',
   giftPreferencesNotes: '',
-  giftSuggestMinHours: 72,
-  giftSuggestMinActiveDays: 2,
+  giftSuggestMinMessages: 20,
   welcomeEnabled: true,
   favouriteGiftIds: [],
 };
@@ -199,8 +198,7 @@ function companionToEditForm(c) {
     emojiUse: c.persona?.emojiUse || 'light',
     conversationHabits: c.persona?.conversationHabits || '',
     giftPreferencesNotes: c.persona?.giftPreferencesNotes || '',
-    giftSuggestMinHours: c.persona?.giftSuggestMinHours ?? 72,
-    giftSuggestMinActiveDays: c.persona?.giftSuggestMinActiveDays ?? 2,
+    giftSuggestMinMessages: c.persona?.giftSuggestMinMessages ?? 20,
     welcomeEnabled: c.persona?.welcomeEnabled !== false,
     favouriteGiftIds: Array.isArray(c.persona?.favouriteGiftIds)
       ? c.persona.favouriteGiftIds.map(String)
@@ -346,30 +344,18 @@ function PersonaFields({ form, setForm, gifts, includeGender = false, includeAct
 
       <div className="rounded-md border border-amber-200 bg-amber-50/60 p-3 space-y-3">
         <p className="text-xs font-semibold text-amber-900">Gift timing</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className={labelClass}>Min hours before first suggestion</label>
-            <input
-              type="number"
-              min={0}
-              className={inputClass}
-              value={form.giftSuggestMinHours}
-              onChange={(e) => set('giftSuggestMinHours', Number(e.target.value))}
-            />
-          </div>
-          <div>
-            <label className={labelClass}>Min active chat days</label>
-            <input
-              type="number"
-              min={1}
-              className={inputClass}
-              value={form.giftSuggestMinActiveDays}
-              onChange={(e) => set('giftSuggestMinActiveDays', Number(e.target.value))}
-            />
-          </div>
+        <div>
+          <label className={labelClass}>Min chat messages before first suggestion</label>
+          <input
+            type="number"
+            min={1}
+            className={inputClass}
+            value={form.giftSuggestMinMessages}
+            onChange={(e) => set('giftSuggestMinMessages', Number(e.target.value))}
+          />
         </div>
         <p className="text-[10px] text-amber-800">
-          Default brief: 72 hours and messages on at least 2 different days.
+          Counts messages both ways in that chat. Default: 20. Then at most one suggestion per 7 days.
         </p>
       </div>
 
@@ -527,10 +513,8 @@ function PreviewModal({ companion, gifts, onClose, onEdit }) {
             <div className="rounded-lg border p-3 bg-amber-50/70">
               <p className="font-semibold text-gray-800 mb-1">Gift timing</p>
               <p className="text-gray-600">
-                First suggestion after {companion.persona?.giftSuggestMinHours ?? 72}h
-              </p>
-              <p className="text-gray-600">
-                Min active days: {companion.persona?.giftSuggestMinActiveDays ?? 2}
+                First suggestion after {companion.persona?.giftSuggestMinMessages ?? 20} chat
+                messages
               </p>
               <p className="text-gray-600 mt-2">
                 Welcome messages:{' '}
@@ -821,8 +805,7 @@ export default function AiCompanions() {
         emojiUse: editForm.emojiUse,
         conversationHabits: editForm.conversationHabits,
         giftPreferencesNotes: editForm.giftPreferencesNotes,
-        giftSuggestMinHours: editForm.giftSuggestMinHours,
-        giftSuggestMinActiveDays: editForm.giftSuggestMinActiveDays,
+        giftSuggestMinMessages: editForm.giftSuggestMinMessages,
         welcomeEnabled: editForm.welcomeEnabled,
         favouriteGiftIds: editForm.favouriteGiftIds,
         isActive: editForm.isActive,
@@ -1006,8 +989,7 @@ export default function AiCompanions() {
                       {c.persona?.characterBrief || c.profile?.bio || '—'}
                     </p>
                     <p className="text-[10px] sm:text-xs text-gray-400 mt-1">
-                      Gift timing: {c.persona?.giftSuggestMinHours ?? 72}h · min days{' '}
-                      {c.persona?.giftSuggestMinActiveDays ?? 2}
+                      Gift after {c.persona?.giftSuggestMinMessages ?? 20} chat messages
                     </p>
                   </div>
                 </div>
