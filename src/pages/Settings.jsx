@@ -1,12 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { FaSave, FaCog, FaShieldAlt, FaBell, FaTags, FaDatabase } from 'react-icons/fa';
-import {
-  getCrmDbTarget,
-  setCrmDbTarget,
-  hasDistinctMobileApiUrl,
-  applyCrmApiTarget,
-} from '../crmApiTarget.js';
+import { getCrmDbTarget, setCrmDbTarget } from '../crmApiTarget.js';
 
 const DEFAULT_PACKS = [
   { plan: 'basic', creditsLabel: '150 Credits/Mo', wasPrice: '69', price: '19.99', save: 'SAVE 66%' },
@@ -197,36 +192,9 @@ const Settings = () => {
   };
 
   /** CRM admin panel: common website DB vs mobile DB — then reload. */
-  const handleSetCrmDbTarget = async (target) => {
+  const handleSetCrmDbTarget = (target) => {
     setSwitchingCrmDbTarget(true);
     try {
-      if (target === 'mobile' && !hasDistinctMobileApiUrl()) {
-        alert('Mobile database API URL is not configured (VITE_MOBILE_API_URL).');
-        return;
-      }
-
-      // When opening mobile DB in CRM, ensure RN/mobile process is on separate MOBILE_DB_*.
-      if (target === 'mobile' && mobileDbMode !== 'separate') {
-        const headers = getAuthHeaders();
-        try {
-          applyCrmApiTarget('common');
-          await axios.put(
-            '/api/admin/mobile-db-settings',
-            { mode: 'separate' },
-            { headers }
-          );
-          setMobileDbMode('separate');
-          await new Promise((r) => setTimeout(r, 2000));
-        } catch (err) {
-          alert(
-            err.response?.data?.message ||
-              'Could not switch to mobile DB. Stay on common DB.'
-          );
-          applyCrmApiTarget(getCrmDbTarget());
-          return;
-        }
-      }
-
       setCrmDbTarget(target);
       setCrmDbTargetState(target === 'mobile' ? 'mobile' : 'common');
       reloadAfterDbChange();
@@ -235,7 +203,7 @@ const Settings = () => {
     }
   };
 
-  /** RN / mobile API: common website DB vs separate mobile DB — then reload. */
+  /** RN: common website DB vs separate mobile DB — save then reload. */
   const handleSetMobileDbMode = async (mode) => {
     setSwitchingMobileDbMode(true);
     try {
@@ -246,8 +214,6 @@ const Settings = () => {
         { headers }
       );
       setMobileDbMode(data?.settings?.mode || mode);
-      // Let mobile process pick up the new DB, then reload CRM so Active label updates.
-      await new Promise((r) => setTimeout(r, 2000));
       reloadAfterDbChange();
     } catch (error) {
       alert(error.response?.data?.message || 'Failed to switch mobile DB');

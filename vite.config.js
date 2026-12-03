@@ -14,6 +14,11 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5174,
       proxy: {
+        // CRM "mobile DB" path → website, which proxies to mobile worker (MOBILE_DB_*)
+        '/__crm_mobile': {
+          target: apiProxyTarget,
+          changeOrigin: true,
+        },
         '/api': {
           target: apiProxyTarget,
           changeOrigin: true,
