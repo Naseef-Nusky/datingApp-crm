@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { FaSave, FaCog, FaShieldAlt, FaBell, FaTags, FaDatabase } from 'react-icons/fa';
-import { getCrmDbTarget, setCrmDbTarget } from '../crmApiTarget.js';
+import {
+  getCrmDbTarget,
+  setCrmDbTarget,
+  hasDistinctMobileApiUrl,
+  applyCrmApiTarget,
+} from '../crmApiTarget.js';
 
 const DEFAULT_PACKS = [
   { plan: 'basic', creditsLabel: '150 Credits/Mo', wasPrice: '69', price: '19.99', save: 'SAVE 66%' },
@@ -187,23 +192,50 @@ const Settings = () => {
     loadSettings();
   }, []);
 
-  const handleSetCrmDbTarget = (target) => {
+  const reloadAfterDbChange = () => {
+    window.location.reload();
+  };
+
+  /** CRM admin panel: common website DB vs mobile DB — then reload. */
+  const handleSetCrmDbTarget = async (target) => {
     setSwitchingCrmDbTarget(true);
     try {
-      const mode = setCrmDbTarget(target);
-      setCrmDbTargetState(mode);
-      alert(
-        mode === 'mobile'
-          ? 'CRM will use the mobile backend/DB (port 5002). You will need to log in again. Ensure npm run dev:mobile is running.'
-          : 'CRM will use the common website backend/DB (port 5001). You will need to log in again.'
-      );
-      window.location.reload();
+      if (target === 'mobile' && !hasDistinctMobileApiUrl()) {
+        alert('Mobile database API URL is not configured (VITE_MOBILE_API_URL).');
+        return;
+      }
+
+      // When opening mobile DB in CRM, ensure RN/mobile process is on separate MOBILE_DB_*.
+      if (target === 'mobile' && mobileDbMode !== 'separate') {
+        const headers = getAuthHeaders();
+        try {
+          applyCrmApiTarget('common');
+          await axios.put(
+            '/api/admin/mobile-db-settings',
+            { mode: 'separate' },
+            { headers }
+          );
+          setMobileDbMode('separate');
+          await new Promise((r) => setTimeout(r, 2000));
+        } catch (err) {
+          alert(
+            err.response?.data?.message ||
+              'Could not switch to mobile DB. Stay on common DB.'
+          );
+          applyCrmApiTarget(getCrmDbTarget());
+          return;
+        }
+      }
+
+      setCrmDbTarget(target);
+      setCrmDbTargetState(target === 'mobile' ? 'mobile' : 'common');
+      reloadAfterDbChange();
     } finally {
       setSwitchingCrmDbTarget(false);
     }
   };
 
-  /** One-click: common website DB vs separate MOBILE_DB_* for RN */
+  /** RN / mobile API: common website DB vs separate mobile DB — then reload. */
   const handleSetMobileDbMode = async (mode) => {
     setSwitchingMobileDbMode(true);
     try {
@@ -213,20 +245,12 @@ const Settings = () => {
         { mode },
         { headers }
       );
-      if (data?.settings?.mode) {
-        setMobileDbMode(data.settings.mode);
-      } else {
-        setMobileDbMode(mode);
-      }
-      alert(
-        data?.message ||
-          (mode === 'common'
-            ? 'Mobile will use the common website DB. Mobile API restarts automatically.'
-            : 'Mobile will use the separate mobile DB. Mobile API restarts automatically.')
-      );
+      setMobileDbMode(data?.settings?.mode || mode);
+      // Let mobile process pick up the new DB, then reload CRM so Active label updates.
+      await new Promise((r) => setTimeout(r, 2000));
+      reloadAfterDbChange();
     } catch (error) {
-      alert(error.response?.data?.message || 'Failed to switch mobile DB mode');
-    } finally {
+      alert(error.response?.data?.message || 'Failed to switch mobile DB');
       setSwitchingMobileDbMode(false);
     }
   };
@@ -724,15 +748,14 @@ const Settings = () => {
             </div>
             <div className="space-y-4 pl-8">
               <p className="text-sm text-gray-500">
-                Choose which backend/DB this CRM admin panel talks to (same option style as mobile).
+                Choose which database this CRM admin panel uses. Page reloads after you switch
+                (you will need to log in again).
               </p>
               <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
                 <p className="text-sm font-medium text-gray-800">
                   Active for CRM:{' '}
                   <span className="font-semibold text-admin-primary">
-                    {crmDbTarget === 'mobile'
-                      ? 'Mobile backend (5002 / MOBILE_DB_* or common via MOBILE_DB_MODE)'
-                      : 'Common website backend (5001 / DB_*)'}
+                    {crmDbTarget === 'mobile' ? 'Mobile DB' : 'Common DB'}
                   </span>
                 </p>
                 <div className="flex flex-wrap gap-3">
@@ -761,10 +784,6 @@ const Settings = () => {
                     Use mobile DB for CRM
                   </button>
                 </div>
-                <p className="text-xs text-gray-500">
-                  Switching logs you out (each DB has its own admin users). Keep{' '}
-                  <code>npm run dev</code> and/or <code>npm run dev:mobile</code> running.
-                </p>
               </div>
             </div>
           </section>
@@ -776,15 +795,14 @@ const Settings = () => {
             </div>
             <div className="space-y-4 pl-8">
               <p className="text-sm text-gray-500">
-                Choose which database the RN app uses. Credentials stay in backend <code>.env</code> only.
+                Choose which database the RN app uses. Credentials stay in backend{' '}
+                <code>.env</code>. Page reloads after you switch.
               </p>
               <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
                 <p className="text-sm font-medium text-gray-800">
                   Active for mobile:{' '}
                   <span className="font-semibold text-admin-primary">
-                    {mobileDbMode === 'common'
-                      ? 'Common website DB'
-                      : 'Separate mobile DB'}
+                    {mobileDbMode === 'common' ? 'Common DB' : 'Mobile DB'}
                   </span>
                 </p>
                 <div className="flex flex-wrap gap-3">
@@ -813,10 +831,6 @@ const Settings = () => {
                     Use mobile DB for mobile
                   </button>
                 </div>
-                <p className="text-xs text-gray-500">
-                  Switching updates the server immediately; the mobile API restarts
-                  on its own (needs <code>npm start</code> / <code>npm run dev</code> dual process).
-                </p>
               </div>
             </div>
           </section>
