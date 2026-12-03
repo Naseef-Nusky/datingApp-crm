@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { FaSave, FaCog, FaShieldAlt, FaBell, FaTags, FaDatabase } from 'react-icons/fa';
 import { getCrmDbTarget, setCrmDbTarget } from '../crmApiTarget.js';
+import { useAuth } from '../context/AuthContext';
 
 const DEFAULT_PACKS = [
   { plan: 'basic', creditsLabel: '150 Credits/Mo', wasPrice: '69', price: '19.99', save: 'SAVE 66%' },
@@ -36,6 +37,7 @@ function creditsLabelForSave(value) {
 }
 
 const Settings = () => {
+  const { logout } = useAuth();
   const [settings, setSettings] = useState({
     siteName: 'Vantage Dating',
     maintenanceMode: false,
@@ -187,23 +189,30 @@ const Settings = () => {
     loadSettings();
   }, []);
 
-  const reloadAfterDbChange = () => {
-    window.location.reload();
+  /** After DB switch: logout and go to login (each DB has its own admins). */
+  const logoutAfterDbChange = () => {
+    try {
+      logout();
+    } catch {
+      localStorage.removeItem('adminToken');
+      delete axios.defaults.headers.common.Authorization;
+    }
+    window.location.assign('/login');
   };
 
-  /** CRM admin panel: common website DB vs mobile DB — then reload. */
+  /** CRM admin panel: common website DB vs mobile DB — then logout. */
   const handleSetCrmDbTarget = (target) => {
     setSwitchingCrmDbTarget(true);
     try {
       setCrmDbTarget(target);
       setCrmDbTargetState(target === 'mobile' ? 'mobile' : 'common');
-      reloadAfterDbChange();
+      logoutAfterDbChange();
     } finally {
       setSwitchingCrmDbTarget(false);
     }
   };
 
-  /** RN: common website DB vs separate mobile DB — save then reload. */
+  /** RN: common website DB vs separate mobile DB — save then logout. */
   const handleSetMobileDbMode = async (mode) => {
     setSwitchingMobileDbMode(true);
     try {
@@ -214,7 +223,7 @@ const Settings = () => {
         { headers }
       );
       setMobileDbMode(data?.settings?.mode || mode);
-      reloadAfterDbChange();
+      logoutAfterDbChange();
     } catch (error) {
       alert(error.response?.data?.message || 'Failed to switch mobile DB');
       setSwitchingMobileDbMode(false);
@@ -714,8 +723,8 @@ const Settings = () => {
             </div>
             <div className="space-y-4 pl-8">
               <p className="text-sm text-gray-500">
-                Choose which database this CRM admin panel uses. Page reloads after you switch
-                (you will need to log in again).
+                Choose which database this CRM admin panel uses. After switching you are
+                logged out and must sign in again.
               </p>
               <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
                 <p className="text-sm font-medium text-gray-800">
@@ -762,7 +771,7 @@ const Settings = () => {
             <div className="space-y-4 pl-8">
               <p className="text-sm text-gray-500">
                 Choose which database the RN app uses. Credentials stay in backend{' '}
-                <code>.env</code>. Page reloads after you switch.
+                <code>.env</code>. After switching you are logged out and must sign in again.
               </p>
               <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
                 <p className="text-sm font-medium text-gray-800">
