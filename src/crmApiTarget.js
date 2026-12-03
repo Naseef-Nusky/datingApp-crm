@@ -74,8 +74,11 @@ export function setCrmDbTarget(target) {
   return mode;
 }
 
-/** Ask website process to ensure mobile worker is up (can take ~15s on cold start). */
-export async function wakeMobileDbWorker(timeoutMs = 20000) {
+/**
+ * Ask website process whether the MOBILE_PORT worker is up.
+ * This is the right production check for RN mode=separate (does not need /__crm_mobile nginx).
+ */
+export async function wakeMobileDbWorker(timeoutMs = 25000) {
   const common = getCommonApiBaseUrl();
   const url = `${common}/api/health/mobile-worker`;
   try {
@@ -84,19 +87,32 @@ export async function wakeMobileDbWorker(timeoutMs = 20000) {
       validateStatus: () => true,
       baseURL: '',
     });
-    return res.status === 200 && res.data?.mobileWorker === 'up';
+    if (res.status === 200 && res.data?.mobileWorker === 'up') return true;
+    // One retry — cold start / ensureMobileWorker can take a few seconds
+    if (res.status === 503 || res.data?.mobileWorker === 'down') {
+      await new Promise((r) => setTimeout(r, 2000));
+      const res2 = await axios.get(url, {
+        timeout: timeoutMs,
+        validateStatus: () => true,
+        baseURL: '',
+      });
+      return res2.status === 200 && res2.data?.mobileWorker === 'up';
+    }
+    return false;
   } catch {
     return false;
   }
 }
 
-/** True when mobile worker answers health (via /__crm_mobile or override URL). */
-export async function isMobileDbApiReachable(timeoutMs = 20000) {
+/**
+ * True when CRM can talk to the mobile DB API (/__crm_mobile or VITE_MOBILE_API_URL).
+ * Needs nginx to forward /__crm_mobile to the website Node process.
+ */
+export async function isMobileDbApiReachable(timeoutMs = 25000) {
   const base = getCrmApiBaseUrl('mobile');
   const common = getCrmApiBaseUrl('common');
   if (!base || base === common) return false;
 
-  // Warm worker first so a cold start does not look like "unreachable"
   await wakeMobileDbWorker(timeoutMs);
 
   try {
@@ -106,7 +122,6 @@ export async function isMobileDbApiReachable(timeoutMs = 20000) {
       baseURL: '',
     });
     if (res.status !== 200 || res.data?.status !== 'ok') return false;
-    // Prefer explicit role when available; older workers may omit it
     if (res.data?.role && res.data.role !== 'mobile') return false;
     return true;
   } catch {
@@ -115,14 +130,14 @@ export async function isMobileDbApiReachable(timeoutMs = 20000) {
 }
 
 /**
- * If CRM was left on mobile DB but worker is down, switch back to common
+ * If CRM was left on mobile DB but worker/proxy is down, switch back to common
  * so login/admin-login works again.
  */
 export async function ensureCrmApiTargetHealthy() {
   applyCrmApiTarget();
   if (getCrmDbTarget() !== 'mobile') return 'common';
 
-  const ok = await isMobileDbApiReachable(20000);
+  const ok = await isMobileDbApiReachable(25000);
   if (ok) return 'mobile';
 
   console.warn('[CRM API] mobile DB unreachable after wake — falling back to common DB');

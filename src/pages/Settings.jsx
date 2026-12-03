@@ -213,10 +213,17 @@ const Settings = () => {
     setSwitchingCrmDbTarget(true);
     try {
       if (next === 'mobile') {
-        const ok = await isMobileDbApiReachable(20000);
+        const workerUp = await wakeMobileDbWorker(25000);
+        if (!workerUp) {
+          alert(
+            'Mobile DB worker is down. On the server run: pm2 start ecosystem.config.cjs (startBoth). Check MOBILE_PORT / MOBILE_DB_* and pm2 logs.'
+          );
+          return;
+        }
+        const ok = await isMobileDbApiReachable(25000);
         if (!ok) {
           alert(
-            'Mobile DB worker is not reachable. Run the backend with the mobile worker (npm run dev:both / startBoth) and check MOBILE_DB_* in .env.'
+            'Mobile worker is up, but /__crm_mobile is not reachable. In nginx, proxy /__crm_mobile to the website API (same as /api), then rebuild/redeploy CRM.'
           );
           return;
         }
@@ -236,11 +243,17 @@ const Settings = () => {
     setSwitchingMobileDbMode(true);
     try {
       if (next === 'separate') {
-        await wakeMobileDbWorker(20000);
-        const ok = await isMobileDbApiReachable(20000);
-        if (!ok) {
+        // RN mode only needs the MOBILE_PORT worker (website proxies /api/mobile).
+        // Do NOT require /__crm_mobile — that path is only for CRM admin on mobile DB.
+        const workerUp = await wakeMobileDbWorker(25000);
+        if (!workerUp) {
           alert(
-            'Cannot switch RN to mobile DB — mobile worker is not reachable. Start it with npm run dev:both / startBoth.'
+            'Cannot switch RN to mobile DB — mobile worker is down.\n\n' +
+              'Production:\n' +
+              '1) pm2 start ecosystem.config.cjs  (must run startBoth, not only server.js)\n' +
+              '2) Confirm GET https://YOUR_API/api/health/mobile-worker → {"mobileWorker":"up"}\n' +
+              '3) MOBILE_PORT=5002 and MOBILE_DB_* set in backend .env\n' +
+              '4) pm2 logs datingapp-backend — look for [MOBILE] Server is running'
           );
           setSwitchingMobileDbMode(false);
           return;
