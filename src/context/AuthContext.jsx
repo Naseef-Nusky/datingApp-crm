@@ -49,21 +49,10 @@ export const AuthProvider = ({ children }) => {
   };
 
   const login = async (username, password) => {
-    const attempt = () => axios.post('/api/auth/admin-login', { username, password });
+    // Ensure axios points at the DB the admin selected (common vs mobile)
+    applyCrmApiTarget(getCrmDbTarget());
     try {
-      let response;
-      try {
-        response = await attempt();
-      } catch (error) {
-        const status = error.response?.status;
-        const mobileDown =
-          getCrmDbTarget() === 'mobile' &&
-          (status === 502 || status === 503 || !error.response);
-        if (!mobileDown) throw error;
-        // Mobile worker down — switch to common website DB and retry.
-        applyCrmApiTarget('common');
-        response = await attempt();
-      }
+      const response = await axios.post('/api/auth/admin-login', { username, password });
 
       if (response.data.user && allowedPanelRoles.includes(response.data.user.userType)) {
         localStorage.setItem('adminToken', response.data.token);
@@ -73,6 +62,16 @@ export const AuthProvider = ({ children }) => {
       }
       return { success: false, message: 'Admin access required' };
     } catch (error) {
+      const status = error.response?.status;
+      const onMobile = getCrmDbTarget() === 'mobile';
+      const mobileDown = onMobile && (status === 502 || status === 503 || !error.response);
+      if (mobileDown) {
+        return {
+          success: false,
+          message:
+            'Mobile DB worker is unreachable. Start the backend with mobile worker (dev:both / startBoth), then try again — or switch CRM to common DB in Settings.',
+        };
+      }
       return {
         success: false,
         message: error.response?.data?.message || 'Login failed',

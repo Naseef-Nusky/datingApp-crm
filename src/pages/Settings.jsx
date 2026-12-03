@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { FaSave, FaCog, FaShieldAlt, FaBell, FaTags, FaDatabase } from 'react-icons/fa';
-import { getCrmDbTarget, setCrmDbTarget } from '../crmApiTarget.js';
+import {
+  getCrmDbTarget,
+  setCrmDbTarget,
+  isMobileDbApiReachable,
+  wakeMobileDbWorker,
+} from '../crmApiTarget.js';
 import { useAuth } from '../context/AuthContext';
 
 const DEFAULT_PACKS = [
@@ -197,15 +202,27 @@ const Settings = () => {
       localStorage.removeItem('adminToken');
       delete axios.defaults.headers.common.Authorization;
     }
-    window.location.assign('/login');
+    const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '') || '';
+    window.location.assign(`${base}/login`);
   };
 
   /** CRM admin panel: common website DB vs mobile DB — then logout. */
-  const handleSetCrmDbTarget = (target) => {
+  const handleSetCrmDbTarget = async (target) => {
+    const next = target === 'mobile' ? 'mobile' : 'common';
+    if (next === crmDbTarget) return;
     setSwitchingCrmDbTarget(true);
     try {
-      setCrmDbTarget(target);
-      setCrmDbTargetState(target === 'mobile' ? 'mobile' : 'common');
+      if (next === 'mobile') {
+        const ok = await isMobileDbApiReachable(20000);
+        if (!ok) {
+          alert(
+            'Mobile DB worker is not reachable. Run the backend with the mobile worker (npm run dev:both / startBoth) and check MOBILE_DB_* in .env.'
+          );
+          return;
+        }
+      }
+      setCrmDbTarget(next);
+      setCrmDbTargetState(next);
       logoutAfterDbChange();
     } finally {
       setSwitchingCrmDbTarget(false);
@@ -214,15 +231,29 @@ const Settings = () => {
 
   /** RN: common website DB vs separate mobile DB — save then logout. */
   const handleSetMobileDbMode = async (mode) => {
+    const next = mode === 'common' ? 'common' : 'separate';
+    if (next === mobileDbMode) return;
     setSwitchingMobileDbMode(true);
     try {
+      if (next === 'separate') {
+        await wakeMobileDbWorker(20000);
+        const ok = await isMobileDbApiReachable(20000);
+        if (!ok) {
+          alert(
+            'Cannot switch RN to mobile DB — mobile worker is not reachable. Start it with npm run dev:both / startBoth.'
+          );
+          setSwitchingMobileDbMode(false);
+          return;
+        }
+      }
       const headers = getAuthHeaders();
+      // Either process can write mobileDbMode.json (same server disk); use current CRM session.
       const { data } = await axios.put(
         '/api/admin/mobile-db-settings',
-        { mode },
+        { mode: next },
         { headers }
       );
-      setMobileDbMode(data?.settings?.mode || mode);
+      setMobileDbMode(data?.settings?.mode || next);
       logoutAfterDbChange();
     } catch (error) {
       alert(error.response?.data?.message || 'Failed to switch mobile DB');

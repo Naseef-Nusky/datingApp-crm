@@ -27,7 +27,8 @@ import {
 import { useAuth } from '../context/AuthContext';
 import CrmNotifications from './CrmNotifications';
 
-const MOBILE_NAV_MQ = '(max-width: 1023px)';
+/** Phone drawer only — iPad (768+) keeps a persistent sidebar like desktop. */
+const MOBILE_NAV_MQ = '(max-width: 767px)';
 
 const AdminLayout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(
@@ -150,16 +151,16 @@ const AdminLayout = ({ children }) => {
       {sidebarOpen && (
         <button
           type="button"
-          className="fixed inset-0 bg-black/50 z-30 lg:hidden"
+          className="fixed inset-0 bg-black/50 z-30 md:hidden"
           aria-label="Close menu"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-40 flex flex-col bg-black text-white transition-all duration-300 ease-in-out w-64 shrink-0 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        } ${sidebarOpen ? 'lg:w-64' : 'lg:w-20'}`}
+        className={`fixed md:static inset-y-0 left-0 z-40 flex flex-col bg-black text-white transition-all duration-300 ease-in-out w-64 shrink-0 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+        } ${sidebarOpen ? 'md:w-64' : 'md:w-20'}`}
       >
         <div className="p-4 flex items-center justify-between border-b border-gray-700 min-h-[60px]">
           {showNavLabels && (
@@ -271,10 +272,14 @@ const AdminLayout = ({ children }) => {
                       type="button"
                       className="flex items-center justify-center p-3 rounded-lg text-gray-300 hover:bg-gray-700 w-full min-h-[44px]"
                       title="Users"
+                      onClick={() => {
+                        setSidebarOpen(true);
+                        setUsersOpen(true);
+                      }}
                     >
                       <FaUsers className="text-xl" />
                     </button>
-                    <ul className="absolute left-full top-0 ml-1 hidden group-hover:block bg-gray-800 rounded-lg shadow-lg py-2 min-w-[160px] z-50">
+                    <ul className="absolute left-full top-0 ml-1 hidden md:group-hover:block bg-gray-800 rounded-lg shadow-lg py-2 min-w-[160px] z-50">
                       {usersItems.map((item) => {
                         const SubIcon = item.icon;
                         const isActive = location.pathname === item.path;
@@ -412,10 +417,14 @@ const AdminLayout = ({ children }) => {
                         type="button"
                         className="flex items-center justify-center p-3 rounded-lg text-gray-300 hover:bg-gray-700 w-full min-h-[44px]"
                         title="Wishlist"
+                        onClick={() => {
+                          setSidebarOpen(true);
+                          setWishlistOpen(true);
+                        }}
                       >
                         <FaHeart className="text-xl" />
                       </button>
-                      <ul className="absolute left-full top-0 ml-1 hidden group-hover:block bg-gray-800 rounded-lg shadow-lg py-2 min-w-[160px] z-50">
+                      <ul className="absolute left-full top-0 ml-1 hidden md:group-hover:block bg-gray-800 rounded-lg shadow-lg py-2 min-w-[160px] z-50">
                         {wishlistItems.map((item) => {
                           const SubIcon = item.icon;
                           const isActive = location.pathname === item.path;
@@ -485,10 +494,14 @@ const AdminLayout = ({ children }) => {
                         type="button"
                         className="flex items-center justify-center p-3 rounded-lg text-gray-300 hover:bg-gray-700 w-full min-h-[44px]"
                         title="Presents"
+                        onClick={() => {
+                          setSidebarOpen(true);
+                          setPresentsOpen(true);
+                        }}
                       >
                         <FaGift className="text-xl" />
                       </button>
-                      <ul className="absolute left-full top-0 ml-1 hidden group-hover:block bg-gray-800 rounded-lg shadow-lg py-2 min-w-[180px] z-50">
+                      <ul className="absolute left-full top-0 ml-1 hidden md:group-hover:block bg-gray-800 rounded-lg shadow-lg py-2 min-w-[180px] z-50">
                         {presentsItems.map((item) => {
                           const SubIcon = item.icon;
                           const isActive = location.pathname === item.path;
@@ -549,7 +562,7 @@ const AdminLayout = ({ children }) => {
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
-                className="lg:hidden p-2 rounded-lg hover:bg-gray-100 text-gray-700 min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0"
+                className="md:hidden p-2 rounded-lg hover:bg-gray-100 text-gray-700 min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0"
                 aria-label="Open menu"
                 onClick={() => setSidebarOpen(true)}
               >

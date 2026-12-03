@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { FaUser } from 'react-icons/fa';
 import PasswordInput from '../../components/PasswordInput';
+import { getCrmDbTarget } from '../crmApiTarget.js';
 
 const Login = () => {
   const [username, setUsername] = useState('');
@@ -11,6 +12,7 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const dbTarget = getCrmDbTarget();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -38,6 +40,12 @@ const Login = () => {
             onError={(e) => { e.target.style.display = 'none'; }}
           />
           <p className="text-gray-600">Vantage Dating Administration Panel</p>
+          <p className="mt-2 text-xs font-medium text-gray-500">
+            Database:{' '}
+            <span className="text-nex-orange">
+              {dbTarget === 'mobile' ? 'Mobile DB' : 'Common DB'}
+            </span>
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">

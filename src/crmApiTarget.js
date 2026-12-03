@@ -12,31 +12,44 @@ function stripSlash(url) {
   return String(url || '').replace(/\/$/, '');
 }
 
+function isLocalHostUrl(url) {
+  return /localhost|127\.0\.0\.1/i.test(String(url || ''));
+}
+
 /**
  * Resolve API origin for CRM.
  * Mobile DB uses same host + `/__crm_mobile` (website proxies to mobile worker).
+ * In DEV against local API, prefer relative paths so the Vite proxy handles CORS.
  */
 export function getCrmApiBaseUrl(target = getCrmDbTarget()) {
-  const common = stripSlash(
-    import.meta.env.VITE_COMMON_API_URL ||
-      import.meta.env.VITE_API_URL ||
-      (import.meta.env.DEV ? 'http://localhost:5001' : '')
+  const configuredCommon = stripSlash(
+    import.meta.env.VITE_COMMON_API_URL || import.meta.env.VITE_API_URL || ''
   );
   const mobileOverride = stripSlash(import.meta.env.VITE_MOBILE_API_URL || '');
 
   if (target === 'mobile') {
     if (mobileOverride) return mobileOverride;
-    return common ? `${common}/__crm_mobile` : '/__crm_mobile';
+    if (import.meta.env.DEV && (!configuredCommon || isLocalHostUrl(configuredCommon))) {
+      return '/__crm_mobile';
+    }
+    return configuredCommon ? `${configuredCommon}/__crm_mobile` : '/__crm_mobile';
   }
 
-  if (
-    import.meta.env.DEV &&
-    !import.meta.env.VITE_API_URL &&
-    !import.meta.env.VITE_COMMON_API_URL
-  ) {
+  if (import.meta.env.DEV && (!configuredCommon || isLocalHostUrl(configuredCommon))) {
     return '';
   }
-  return common;
+  return configuredCommon;
+}
+
+/** Common API base used to wake/probe the mobile worker (never the /__crm_mobile path). */
+function getCommonApiBaseUrl() {
+  const configuredCommon = stripSlash(
+    import.meta.env.VITE_COMMON_API_URL || import.meta.env.VITE_API_URL || ''
+  );
+  if (import.meta.env.DEV && (!configuredCommon || isLocalHostUrl(configuredCommon))) {
+    return '';
+  }
+  return configuredCommon;
 }
 
 export function hasDistinctMobileApiUrl() {
@@ -61,18 +74,41 @@ export function setCrmDbTarget(target) {
   return mode;
 }
 
+/** Ask website process to ensure mobile worker is up (can take ~15s on cold start). */
+export async function wakeMobileDbWorker(timeoutMs = 20000) {
+  const common = getCommonApiBaseUrl();
+  const url = `${common}/api/health/mobile-worker`;
+  try {
+    const res = await axios.get(url, {
+      timeout: timeoutMs,
+      validateStatus: () => true,
+      baseURL: '',
+    });
+    return res.status === 200 && res.data?.mobileWorker === 'up';
+  } catch {
+    return false;
+  }
+}
+
 /** True when mobile worker answers health (via /__crm_mobile or override URL). */
-export async function isMobileDbApiReachable(timeoutMs = 4000) {
+export async function isMobileDbApiReachable(timeoutMs = 20000) {
   const base = getCrmApiBaseUrl('mobile');
-  if (!base || base === getCrmApiBaseUrl('common')) return false;
+  const common = getCrmApiBaseUrl('common');
+  if (!base || base === common) return false;
+
+  // Warm worker first so a cold start does not look like "unreachable"
+  await wakeMobileDbWorker(timeoutMs);
+
   try {
     const res = await axios.get(`${base}/api/health`, {
       timeout: timeoutMs,
       validateStatus: () => true,
-      // don't use defaults.baseURL for this probe
       baseURL: '',
     });
-    return res.status === 200 && res.data?.status === 'ok';
+    if (res.status !== 200 || res.data?.status !== 'ok') return false;
+    // Prefer explicit role when available; older workers may omit it
+    if (res.data?.role && res.data.role !== 'mobile') return false;
+    return true;
   } catch {
     return false;
   }
@@ -85,9 +121,11 @@ export async function isMobileDbApiReachable(timeoutMs = 4000) {
 export async function ensureCrmApiTargetHealthy() {
   applyCrmApiTarget();
   if (getCrmDbTarget() !== 'mobile') return 'common';
-  const ok = await isMobileDbApiReachable();
+
+  const ok = await isMobileDbApiReachable(20000);
   if (ok) return 'mobile';
-  console.warn('[CRM API] mobile DB unreachable — falling back to common DB');
+
+  console.warn('[CRM API] mobile DB unreachable after wake — falling back to common DB');
   applyCrmApiTarget('common');
   return 'common';
 }
