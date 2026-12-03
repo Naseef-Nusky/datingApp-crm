@@ -221,8 +221,8 @@ const Settings = () => {
       alert(
         data?.message ||
           (mode === 'common'
-            ? 'Mobile will use the common website DB. Restart the mobile API process.'
-            : 'Mobile will use the separate mobile DB. Restart the mobile API process.')
+            ? 'Mobile will use the common website DB. Mobile API restarts automatically.'
+            : 'Mobile will use the separate mobile DB. Mobile API restarts automatically.')
       );
     } catch (error) {
       alert(error.response?.data?.message || 'Failed to switch mobile DB mode');
@@ -814,8 +814,8 @@ const Settings = () => {
                   </button>
                 </div>
                 <p className="text-xs text-gray-500">
-                  After switching, restart the mobile API process so it reconnects
-                  (<code>npm start</code> in production, or <code>npm run dev</code> locally).
+                  Switching updates the server immediately; the mobile API restarts
+                  on its own (needs <code>npm start</code> / <code>npm run dev</code> dual process).
                 </p>
               </div>
             </div>
