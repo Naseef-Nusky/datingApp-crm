@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
-import { FaSave, FaCog, FaShieldAlt, FaBell, FaTags } from 'react-icons/fa';
+import { FaSave, FaCog, FaShieldAlt, FaBell, FaTags, FaDatabase } from 'react-icons/fa';
+import { getCrmDbTarget, setCrmDbTarget } from '../crmApiTarget.js';
 
 const DEFAULT_PACKS = [
   { plan: 'basic', creditsLabel: '150 Credits/Mo', wasPrice: '69', price: '19.99', save: 'SAVE 66%' },
@@ -60,6 +61,10 @@ const Settings = () => {
     refillPacks: DEFAULT_REFILL_PACKS,
   });
   const [saving, setSaving] = useState(false);
+  const [mobileDbMode, setMobileDbMode] = useState('separate');
+  const [switchingMobileDbMode, setSwitchingMobileDbMode] = useState(false);
+  const [crmDbTarget, setCrmDbTargetState] = useState('common');
+  const [switchingCrmDbTarget, setSwitchingCrmDbTarget] = useState(false);
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem('adminToken');
@@ -146,14 +151,19 @@ const Settings = () => {
     });
   };
 
-  // Load credit + site settings from backend on mount
+  useEffect(() => {
+    setCrmDbTargetState(getCrmDbTarget());
+  }, []);
+
+  // Load credit + site + mobile DB settings from backend on mount
   useEffect(() => {
     const loadSettings = async () => {
       const headers = getAuthHeaders();
       try {
-        const [creditRes, siteRes] = await Promise.all([
+        const [creditRes, siteRes, mobileDbRes] = await Promise.all([
           axios.get('/api/admin/credit-settings', { headers }),
           axios.get('/api/admin/site-settings', { headers }),
+          axios.get('/api/admin/mobile-db-settings', { headers }),
         ]);
         if (creditRes.data?.settings) {
           setSettings((prev) => ({
@@ -167,12 +177,59 @@ const Settings = () => {
             ...siteRes.data.settings,
           }));
         }
+        if (mobileDbRes.data?.settings?.mode) {
+          setMobileDbMode(mobileDbRes.data.settings.mode);
+        }
       } catch (error) {
         console.error('Error loading settings:', error);
       }
     };
     loadSettings();
   }, []);
+
+  const handleSetCrmDbTarget = (target) => {
+    setSwitchingCrmDbTarget(true);
+    try {
+      const mode = setCrmDbTarget(target);
+      setCrmDbTargetState(mode);
+      alert(
+        mode === 'mobile'
+          ? 'CRM will use the mobile backend/DB (port 5002). You will need to log in again. Ensure npm run dev:mobile is running.'
+          : 'CRM will use the common website backend/DB (port 5001). You will need to log in again.'
+      );
+      window.location.reload();
+    } finally {
+      setSwitchingCrmDbTarget(false);
+    }
+  };
+
+  /** One-click: common website DB vs separate MOBILE_DB_* for RN */
+  const handleSetMobileDbMode = async (mode) => {
+    setSwitchingMobileDbMode(true);
+    try {
+      const headers = getAuthHeaders();
+      const { data } = await axios.put(
+        '/api/admin/mobile-db-settings',
+        { mode },
+        { headers }
+      );
+      if (data?.settings?.mode) {
+        setMobileDbMode(data.settings.mode);
+      } else {
+        setMobileDbMode(mode);
+      }
+      alert(
+        data?.message ||
+          (mode === 'common'
+            ? 'Mobile will use the common website DB. Restart the mobile API process.'
+            : 'Mobile will use the separate mobile DB. Restart the mobile API process.')
+      );
+    } catch (error) {
+      alert(error.response?.data?.message || 'Failed to switch mobile DB mode');
+    } finally {
+      setSwitchingMobileDbMode(false);
+    }
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -656,6 +713,110 @@ const Settings = () => {
                   />
                   <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
                 </label>
+              </div>
+            </div>
+          </section>
+
+          <section>
+            <div className="flex items-center space-x-2 mb-4">
+              <FaDatabase className="text-admin-primary" />
+              <h3 className="text-lg font-semibold text-gray-800">CRM database</h3>
+            </div>
+            <div className="space-y-4 pl-8">
+              <p className="text-sm text-gray-500">
+                Choose which backend/DB this CRM admin panel talks to (same option style as mobile).
+              </p>
+              <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
+                <p className="text-sm font-medium text-gray-800">
+                  Active for CRM:{' '}
+                  <span className="font-semibold text-admin-primary">
+                    {crmDbTarget === 'mobile'
+                      ? 'Mobile backend (5002 / MOBILE_DB_* or common via MOBILE_DB_MODE)'
+                      : 'Common website backend (5001 / DB_*)'}
+                  </span>
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    disabled={switchingCrmDbTarget || crmDbTarget === 'common'}
+                    onClick={() => handleSetCrmDbTarget('common')}
+                    className={`px-4 py-2 rounded-md text-sm font-medium disabled:opacity-50 ${
+                      crmDbTarget === 'common'
+                        ? 'bg-blue-600 text-white'
+                        : 'border border-gray-300 bg-white hover:bg-gray-50'
+                    }`}
+                  >
+                    Use common DB for CRM
+                  </button>
+                  <button
+                    type="button"
+                    disabled={switchingCrmDbTarget || crmDbTarget === 'mobile'}
+                    onClick={() => handleSetCrmDbTarget('mobile')}
+                    className={`px-4 py-2 rounded-md text-sm font-medium disabled:opacity-50 ${
+                      crmDbTarget === 'mobile'
+                        ? 'bg-blue-600 text-white'
+                        : 'border border-gray-300 bg-white hover:bg-gray-50'
+                    }`}
+                  >
+                    Use mobile DB for CRM
+                  </button>
+                </div>
+                <p className="text-xs text-gray-500">
+                  Switching logs you out (each DB has its own admin users). Keep{' '}
+                  <code>npm run dev</code> and/or <code>npm run dev:mobile</code> running.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section>
+            <div className="flex items-center space-x-2 mb-4">
+              <FaDatabase className="text-admin-primary" />
+              <h3 className="text-lg font-semibold text-gray-800">Mobile DB (RN)</h3>
+            </div>
+            <div className="space-y-4 pl-8">
+              <p className="text-sm text-gray-500">
+                Choose which database the RN app uses. Credentials stay in backend <code>.env</code> only.
+              </p>
+              <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
+                <p className="text-sm font-medium text-gray-800">
+                  Active for mobile:{' '}
+                  <span className="font-semibold text-admin-primary">
+                    {mobileDbMode === 'common'
+                      ? 'Common website DB'
+                      : 'Separate mobile DB'}
+                  </span>
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    disabled={switchingMobileDbMode || mobileDbMode === 'common'}
+                    onClick={() => handleSetMobileDbMode('common')}
+                    className={`px-4 py-2 rounded-md text-sm font-medium disabled:opacity-50 ${
+                      mobileDbMode === 'common'
+                        ? 'bg-blue-600 text-white'
+                        : 'border border-gray-300 bg-white hover:bg-gray-50'
+                    }`}
+                  >
+                    Use common DB for mobile
+                  </button>
+                  <button
+                    type="button"
+                    disabled={switchingMobileDbMode || mobileDbMode === 'separate'}
+                    onClick={() => handleSetMobileDbMode('separate')}
+                    className={`px-4 py-2 rounded-md text-sm font-medium disabled:opacity-50 ${
+                      mobileDbMode === 'separate'
+                        ? 'bg-blue-600 text-white'
+                        : 'border border-gray-300 bg-white hover:bg-gray-50'
+                    }`}
+                  >
+                    Use mobile DB for mobile
+                  </button>
+                </div>
+                <p className="text-xs text-gray-500">
+                  After switching, restart the mobile API process so it reconnects
+                  (<code>npm start</code> in production, or <code>npm run dev</code> locally).
+                </p>
               </div>
             </div>
           </section>

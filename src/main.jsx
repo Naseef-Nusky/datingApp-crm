@@ -1,14 +1,11 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import axios from 'axios'
 import App from './App.jsx'
 import './index.css'
+import { applyCrmApiTarget } from './crmApiTarget.js'
 
-// Production: set baseURL so API calls go to backend (e.g. https://api.yourdomain.com)
-const apiUrl = import.meta.env.VITE_API_URL
-if (apiUrl) {
-  axios.defaults.baseURL = apiUrl
-}
+// common → website DB (5001); mobile → mobile backend DB (5002). CRM Settings can switch.
+applyCrmApiTarget()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
