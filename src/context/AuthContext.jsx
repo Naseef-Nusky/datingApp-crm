@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
+import { applyCrmApiTarget, getCrmDbTarget } from '../crmApiTarget.js';
 
 const AuthContext = createContext();
 
@@ -48,8 +49,22 @@ export const AuthProvider = ({ children }) => {
   };
 
   const login = async (username, password) => {
+    const attempt = () => axios.post('/api/auth/admin-login', { username, password });
     try {
-      const response = await axios.post('/api/auth/admin-login', { username, password });
+      let response;
+      try {
+        response = await attempt();
+      } catch (error) {
+        const status = error.response?.status;
+        const mobileDown =
+          getCrmDbTarget() === 'mobile' &&
+          (status === 502 || status === 503 || !error.response);
+        if (!mobileDown) throw error;
+        // Mobile worker down — switch to common website DB and retry.
+        applyCrmApiTarget('common');
+        response = await attempt();
+      }
+
       if (response.data.user && allowedPanelRoles.includes(response.data.user.userType)) {
         localStorage.setItem('adminToken', response.data.token);
         axios.defaults.headers.common['Authorization'] = `Bearer ${response.data.token}`;

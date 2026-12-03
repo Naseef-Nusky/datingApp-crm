@@ -15,7 +15,6 @@ function stripSlash(url) {
 /**
  * Resolve API origin for CRM.
  * Mobile DB uses same host + `/__crm_mobile` (website proxies to mobile worker).
- * Optional VITE_MOBILE_API_URL overrides that path.
  */
 export function getCrmApiBaseUrl(target = getCrmDbTarget()) {
   const common = stripSlash(
@@ -27,7 +26,6 @@ export function getCrmApiBaseUrl(target = getCrmDbTarget()) {
 
   if (target === 'mobile') {
     if (mobileOverride) return mobileOverride;
-    // Same API host; backend proxies to MOBILE_DB_* worker
     return common ? `${common}/__crm_mobile` : '/__crm_mobile';
   }
 
@@ -61,4 +59,35 @@ export function setCrmDbTarget(target) {
   localStorage.removeItem('adminToken');
   delete axios.defaults.headers.common.Authorization;
   return mode;
+}
+
+/** True when mobile worker answers health (via /__crm_mobile or override URL). */
+export async function isMobileDbApiReachable(timeoutMs = 4000) {
+  const base = getCrmApiBaseUrl('mobile');
+  if (!base || base === getCrmApiBaseUrl('common')) return false;
+  try {
+    const res = await axios.get(`${base}/api/health`, {
+      timeout: timeoutMs,
+      validateStatus: () => true,
+      // don't use defaults.baseURL for this probe
+      baseURL: '',
+    });
+    return res.status === 200 && res.data?.status === 'ok';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * If CRM was left on mobile DB but worker is down, switch back to common
+ * so login/admin-login works again.
+ */
+export async function ensureCrmApiTargetHealthy() {
+  applyCrmApiTarget();
+  if (getCrmDbTarget() !== 'mobile') return 'common';
+  const ok = await isMobileDbApiReachable();
+  if (ok) return 'mobile';
+  console.warn('[CRM API] mobile DB unreachable — falling back to common DB');
+  applyCrmApiTarget('common');
+  return 'common';
 }
