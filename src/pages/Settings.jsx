@@ -444,7 +444,7 @@ const Settings = () => {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    View photo in email (credits per photo)
+                    View photo in email / chat (credits per photo)
                   </label>
                   <input
                     type="number"
@@ -458,7 +458,7 @@ const Settings = () => {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    View video in email (credits per video)
+                    View video in email / chat (credits per video)
                   </label>
                   <input
                     type="number"
@@ -472,7 +472,7 @@ const Settings = () => {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Listen to voice message in email (credits per voice)
+                    Listen to voice in email / chat (credits per voice)
                   </label>
                   <input
                     type="number"
