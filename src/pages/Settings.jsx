@@ -59,6 +59,8 @@ const Settings = () => {
     videoViewCredits: 15,
     voiceMessageCredits: 10,
     vipCreditsRequired: 160,
+    allowFreeUserChatSend: true,
+    lockReceivedChatForFreeUsers: true,
     // Subscription modal (Upgrade modal)
     subscriptionModalTitle: 'Subscribe to a Monthly Credit Pack & Date FREELY!',
     subscriptionStep1Title: '1. Choose Monthly Credit Pack Size:',
@@ -295,6 +297,8 @@ const Settings = () => {
         videoViewCredits: settings.videoViewCredits,
         voiceMessageCredits: settings.voiceMessageCredits,
         vipCreditsRequired: settings.vipCreditsRequired,
+        allowFreeUserChatSend: settings.allowFreeUserChatSend !== false,
+        lockReceivedChatForFreeUsers: settings.lockReceivedChatForFreeUsers !== false,
         subscriptionPacks,
         refillPacks: settings.refillPacks || DEFAULT_REFILL_PACKS,
       };
@@ -382,6 +386,31 @@ const Settings = () => {
                   onChange={(e) => handleChange('chatMessage', parseInt(e.target.value || '0', 10))}
                   className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-admin-primary"
                 />
+              </div>
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 space-y-3">
+                <p className="text-sm font-semibold text-gray-800">Free user chat trial</p>
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settings.allowFreeUserChatSend !== false}
+                    onChange={(e) => handleChange('allowFreeUserChatSend', e.target.checked)}
+                    className="mt-1"
+                  />
+                  <span className="text-sm text-gray-700">
+                    Allow free (non-subscribed) users to <strong>send</strong> chat messages at 0 credits
+                  </span>
+                </label>
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settings.lockReceivedChatForFreeUsers !== false}
+                    onChange={(e) => handleChange('lockReceivedChatForFreeUsers', e.target.checked)}
+                    className="mt-1"
+                  />
+                  <span className="text-sm text-gray-700">
+                    Blur inbound replies for free users and prompt them to <strong>upgrade</strong> to read
+                  </span>
+                </label>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
