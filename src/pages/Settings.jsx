@@ -511,7 +511,7 @@ const Settings = () => {
                     className="mt-1"
                   />
                   <span className="text-sm text-gray-700">
-                    Allow free (non-subscribed) users to <strong>send</strong> chat messages at 0 credits
+                    Allow free (non-subscribed) users to <strong>send one</strong> chat message per profile at 0 credits
                   </span>
                 </label>
                 <label className="flex items-start gap-3 cursor-pointer">
