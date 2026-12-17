@@ -133,10 +133,11 @@ const Settings = () => {
     creditsOfferEndsAt: '',
   });
   const [saving, setSaving] = useState(false);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [mobileDbMode, setMobileDbMode] = useState('separate');
-  const [switchingMobileDbMode, setSwitchingMobileDbMode] = useState(false);
+  const [pendingMobileDbMode, setPendingMobileDbMode] = useState('separate');
   const [crmDbTarget, setCrmDbTargetState] = useState('common');
-  const [switchingCrmDbTarget, setSwitchingCrmDbTarget] = useState(false);
+  const [pendingCrmDbTarget, setPendingCrmDbTarget] = useState('common');
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem('adminToken');
@@ -243,7 +244,9 @@ const Settings = () => {
   };
 
   useEffect(() => {
-    setCrmDbTargetState(getCrmDbTarget());
+    const current = getCrmDbTarget();
+    setCrmDbTargetState(current);
+    setPendingCrmDbTarget(current);
   }, []);
 
   // Load credit + site + mobile DB settings from backend on mount
@@ -285,9 +288,12 @@ const Settings = () => {
         }
         if (mobileDbRes.data?.settings?.mode) {
           setMobileDbMode(mobileDbRes.data.settings.mode);
+          setPendingMobileDbMode(mobileDbRes.data.settings.mode);
         }
+        setSettingsLoaded(Boolean(creditRes.data?.settings));
       } catch (error) {
         console.error('Error loading settings:', error);
+        setSettingsLoaded(false);
       }
     };
     loadSettings();
@@ -302,128 +308,130 @@ const Settings = () => {
       delete axios.defaults.headers.common.Authorization;
     }
     const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '') || '';
-    window.location.assign(`${base}/login`);
+    window.location.assign(`${base}/login?dbChanged=1`);
   };
 
-  /** CRM admin panel: common website DB vs mobile DB — then logout. */
-  const handleSetCrmDbTarget = async (target) => {
-    const next = target === 'mobile' ? 'mobile' : 'common';
-    if (next === crmDbTarget) return;
-    setSwitchingCrmDbTarget(true);
-    try {
-      if (next === 'mobile') {
-        const workerUp = await wakeMobileDbWorker(25000);
-        if (!workerUp) {
-          alert(
-            'Mobile DB worker is down. On the server run: pm2 start ecosystem.config.cjs (startBoth). Check MOBILE_PORT / MOBILE_DB_* and pm2 logs.'
-          );
-          return;
-        }
-        const ok = await isMobileDbApiReachable(25000);
-        if (!ok) {
-          alert(
-            'Mobile worker is up, but /__crm_mobile is not reachable. In nginx, proxy /__crm_mobile to the website API (same as /api), then rebuild/redeploy CRM.'
-          );
-          return;
-        }
-      }
-      setCrmDbTarget(next);
-      setCrmDbTargetState(next);
-      logoutAfterDbChange();
-    } finally {
-      setSwitchingCrmDbTarget(false);
-    }
+  const handleSelectCrmDbTarget = (target) => {
+    setPendingCrmDbTarget(target === 'mobile' ? 'mobile' : 'common');
   };
 
-  /** RN: common website DB vs separate mobile DB — save then logout. */
-  const handleSetMobileDbMode = async (mode) => {
-    const next = mode === 'common' ? 'common' : 'separate';
-    if (next === mobileDbMode) return;
-    setSwitchingMobileDbMode(true);
-    try {
-      if (next === 'separate') {
-        // RN mode only needs the MOBILE_PORT worker (website proxies /api/mobile).
-        // Do NOT require /__crm_mobile — that path is only for CRM admin on mobile DB.
-        const workerUp = await wakeMobileDbWorker(25000);
-        if (!workerUp) {
-          alert(
-            'Cannot switch RN to mobile DB — mobile worker is down.\n\n' +
+  const handleSelectMobileDbMode = (mode) => {
+    setPendingMobileDbMode(mode === 'common' ? 'common' : 'separate');
+  };
+
+  const ensureMobileTargetReady = async (forCrm) => {
+    const workerUp = await wakeMobileDbWorker(25000);
+    if (!workerUp) {
+      alert(
+        forCrm
+          ? 'Mobile DB worker is down. On the server run: pm2 start ecosystem.config.cjs (startBoth). Check MOBILE_PORT / MOBILE_DB_* and pm2 logs.'
+          : 'Cannot switch RN to mobile DB — mobile worker is down.\n\n' +
               'Production:\n' +
               '1) pm2 start ecosystem.config.cjs  (must run startBoth, not only server.js)\n' +
               '2) Confirm GET https://YOUR_API/api/health/mobile-worker → {"mobileWorker":"up"}\n' +
               '3) MOBILE_PORT=5002 and MOBILE_DB_* set in backend .env\n' +
               '4) pm2 logs datingapp-backend — look for [MOBILE] Server is running'
-          );
-          setSwitchingMobileDbMode(false);
-          return;
-        }
-      }
-      const headers = getAuthHeaders();
-      // Either process can write mobileDbMode.json (same server disk); use current CRM session.
-      const { data } = await axios.put(
-        '/api/admin/mobile-db-settings',
-        { mode: next },
-        { headers }
       );
-      setMobileDbMode(data?.settings?.mode || next);
-      logoutAfterDbChange();
-    } catch (error) {
-      alert(error.response?.data?.message || 'Failed to switch mobile DB');
-      setSwitchingMobileDbMode(false);
+      return false;
     }
+    if (!forCrm) return true;
+    const ok = await isMobileDbApiReachable(25000);
+    if (!ok) {
+      alert(
+        'Mobile worker is up, but /__crm_mobile is not reachable. In nginx, proxy /__crm_mobile to the website API (same as /api), then rebuild/redeploy CRM.'
+      );
+      return false;
+    }
+    return true;
   };
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      const subscriptionPacks = (settings.subscriptionPacks || DEFAULT_PACKS).map((pack) => {
-        const savePercent = getSavePercent(pack.wasPrice, pack.price);
-        return {
-          ...pack,
-          creditsLabel: creditsLabelForSave(pack.creditsLabel),
-          perDay: perDayForPack(pack),
-          save: `SAVE ${savePercent}%`,
-        };
-      });
-      const payload = {
-        chatMessage: settings.chatMessage,
-        emailSendCredits: settings.emailSendCredits,
-        mingleCredits: settings.mingleCredits,
-        voiceCallPerMinute: settings.voiceCallPerMinute,
-        videoCallPerMinute: settings.videoCallPerMinute,
-        photoViewCredits: settings.photoViewCredits,
-        videoViewCredits: settings.videoViewCredits,
-        voiceMessageCredits: settings.voiceMessageCredits,
-        vipCreditsRequired: settings.vipCreditsRequired,
-        allowFreeUserChatSend: settings.allowFreeUserChatSend !== false,
-        lockReceivedChatForFreeUsers: settings.lockReceivedChatForFreeUsers !== false,
-        subscriptionPacks,
-        refillPacks: (settings.refillPacks || DEFAULT_REFILL_PACKS).map((pack) => normalizeRefillPackOffer(pack)),
-        creditsOfferEnabled: settings.creditsOfferEnabled !== false,
-        creditsOfferButtonText: String(settings.creditsOfferButtonText || '').trim() || previousOfferRef.current.creditsOfferButtonText,
-        creditsOfferShowTimer: settings.creditsOfferShowTimer === true,
-        creditsOfferEndsAt: String(settings.creditsOfferEndsAt || '').trim() || previousOfferRef.current.creditsOfferEndsAt,
-      };
+      const crmDbChanged = pendingCrmDbTarget !== getCrmDbTarget();
+      const rnDbChanged = pendingMobileDbMode !== mobileDbMode;
+
+      if (crmDbChanged && pendingCrmDbTarget === 'mobile') {
+        const ready = await ensureMobileTargetReady(true);
+        if (!ready) return;
+      }
+      if (rnDbChanged && pendingMobileDbMode === 'separate') {
+        const ready = await ensureMobileTargetReady(false);
+        if (!ready) return;
+      }
+
       const headers = getAuthHeaders();
-      previousOfferRef.current = {
-        creditsOfferButtonText: payload.creditsOfferButtonText,
-        creditsOfferEndsAt: payload.creditsOfferEndsAt,
-      };
-      await Promise.all([
-        axios.put('/api/admin/credit-settings', payload, { headers }),
-        axios.put(
-          '/api/admin/site-settings',
-          {
-            siteName: settings.siteName,
-            maintenanceMode: settings.maintenanceMode,
-            allowRegistrations: settings.allowRegistrations,
-            maxUploadSize: settings.maxUploadSize,
-            enableNotifications: settings.enableNotifications,
-            maintenanceMessage: settings.maintenanceMessage || '',
-          },
+
+      if (settingsLoaded) {
+        const subscriptionPacks = (settings.subscriptionPacks || DEFAULT_PACKS).map((pack) => {
+          const savePercent = getSavePercent(pack.wasPrice, pack.price);
+          return {
+            ...pack,
+            creditsLabel: creditsLabelForSave(pack.creditsLabel),
+            perDay: perDayForPack(pack),
+            save: `SAVE ${savePercent}%`,
+          };
+        });
+        const payload = {
+          chatMessage: settings.chatMessage,
+          emailSendCredits: settings.emailSendCredits,
+          mingleCredits: settings.mingleCredits,
+          voiceCallPerMinute: settings.voiceCallPerMinute,
+          videoCallPerMinute: settings.videoCallPerMinute,
+          photoViewCredits: settings.photoViewCredits,
+          videoViewCredits: settings.videoViewCredits,
+          voiceMessageCredits: settings.voiceMessageCredits,
+          vipCreditsRequired: settings.vipCreditsRequired,
+          allowFreeUserChatSend: settings.allowFreeUserChatSend !== false,
+          lockReceivedChatForFreeUsers: settings.lockReceivedChatForFreeUsers !== false,
+          subscriptionPacks,
+          refillPacks: (settings.refillPacks || DEFAULT_REFILL_PACKS).map((pack) => normalizeRefillPackOffer(pack)),
+          creditsOfferEnabled: settings.creditsOfferEnabled !== false,
+          creditsOfferButtonText: String(settings.creditsOfferButtonText || '').trim() || previousOfferRef.current.creditsOfferButtonText,
+          creditsOfferShowTimer: settings.creditsOfferShowTimer === true,
+          creditsOfferEndsAt: String(settings.creditsOfferEndsAt || '').trim() || previousOfferRef.current.creditsOfferEndsAt,
+        };
+        previousOfferRef.current = {
+          creditsOfferButtonText: payload.creditsOfferButtonText,
+          creditsOfferEndsAt: payload.creditsOfferEndsAt,
+        };
+        await Promise.all([
+          axios.put('/api/admin/credit-settings', payload, { headers }),
+          axios.put(
+            '/api/admin/site-settings',
+            {
+              siteName: settings.siteName,
+              maintenanceMode: settings.maintenanceMode,
+              allowRegistrations: settings.allowRegistrations,
+              maxUploadSize: settings.maxUploadSize,
+              enableNotifications: settings.enableNotifications,
+              maintenanceMessage: settings.maintenanceMessage || '',
+            },
+            { headers }
+          ),
+        ]);
+      } else if (!crmDbChanged && !rnDbChanged) {
+        alert('Settings could not be loaded. Refresh the page and try again.');
+        return;
+      }
+
+      if (rnDbChanged) {
+        const { data } = await axios.put(
+          '/api/admin/mobile-db-settings',
+          { mode: pendingMobileDbMode },
           { headers }
-        ),
-      ]);
+        );
+        const savedMode = data?.settings?.mode || pendingMobileDbMode;
+        setMobileDbMode(savedMode);
+        setPendingMobileDbMode(savedMode);
+      }
+
+      if (crmDbChanged) {
+        setCrmDbTarget(pendingCrmDbTarget);
+        setCrmDbTargetState(pendingCrmDbTarget);
+        logoutAfterDbChange();
+        return;
+      }
 
       alert('Settings saved successfully!');
     } catch (error) {
@@ -986,8 +994,8 @@ const Settings = () => {
             </div>
             <div className="space-y-4 pl-8">
               <p className="text-sm text-gray-500">
-                Choose which database this CRM admin panel uses. After switching you are
-                logged out and must sign in again.
+                Choose which database this CRM admin panel uses, then click Save Settings.
+                After a CRM DB change is saved you are logged out and must sign in again.
               </p>
               <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
                 <p className="text-sm font-medium text-gray-800">
@@ -996,13 +1004,18 @@ const Settings = () => {
                     {crmDbTarget === 'mobile' ? 'Mobile DB' : 'Common DB'}
                   </span>
                 </p>
+                {pendingCrmDbTarget !== crmDbTarget ? (
+                  <p className="text-sm text-amber-700">
+                    Pending: {pendingCrmDbTarget === 'mobile' ? 'Mobile DB' : 'Common DB'}. Save Settings to apply, then sign in again.
+                  </p>
+                ) : null}
                 <div className="flex flex-wrap gap-3">
                   <button
                     type="button"
-                    disabled={switchingCrmDbTarget || crmDbTarget === 'common'}
-                    onClick={() => handleSetCrmDbTarget('common')}
+                    disabled={saving}
+                    onClick={() => handleSelectCrmDbTarget('common')}
                     className={`px-4 py-2 rounded-md text-sm font-medium disabled:opacity-50 ${
-                      crmDbTarget === 'common'
+                      pendingCrmDbTarget === 'common'
                         ? 'bg-blue-600 text-white'
                         : 'border border-gray-300 bg-white hover:bg-gray-50'
                     }`}
@@ -1011,10 +1024,10 @@ const Settings = () => {
                   </button>
                   <button
                     type="button"
-                    disabled={switchingCrmDbTarget || crmDbTarget === 'mobile'}
-                    onClick={() => handleSetCrmDbTarget('mobile')}
+                    disabled={saving}
+                    onClick={() => handleSelectCrmDbTarget('mobile')}
                     className={`px-4 py-2 rounded-md text-sm font-medium disabled:opacity-50 ${
-                      crmDbTarget === 'mobile'
+                      pendingCrmDbTarget === 'mobile'
                         ? 'bg-blue-600 text-white'
                         : 'border border-gray-300 bg-white hover:bg-gray-50'
                     }`}
@@ -1033,8 +1046,8 @@ const Settings = () => {
             </div>
             <div className="space-y-4 pl-8">
               <p className="text-sm text-gray-500">
-                Choose which database the RN app uses. Credentials stay in backend{' '}
-                <code>.env</code>. After switching you are logged out and must sign in again.
+                Choose which database the RN app uses, then click Save Settings. Credentials stay in backend{' '}
+                <code>.env</code>.
               </p>
               <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
                 <p className="text-sm font-medium text-gray-800">
@@ -1043,13 +1056,18 @@ const Settings = () => {
                     {mobileDbMode === 'common' ? 'Common DB' : 'Mobile DB'}
                   </span>
                 </p>
+                {pendingMobileDbMode !== mobileDbMode ? (
+                  <p className="text-sm text-amber-700">
+                    Pending: {pendingMobileDbMode === 'common' ? 'Common DB' : 'Mobile DB'}. Save Settings to apply.
+                  </p>
+                ) : null}
                 <div className="flex flex-wrap gap-3">
                   <button
                     type="button"
-                    disabled={switchingMobileDbMode || mobileDbMode === 'common'}
-                    onClick={() => handleSetMobileDbMode('common')}
+                    disabled={saving}
+                    onClick={() => handleSelectMobileDbMode('common')}
                     className={`px-4 py-2 rounded-md text-sm font-medium disabled:opacity-50 ${
-                      mobileDbMode === 'common'
+                      pendingMobileDbMode === 'common'
                         ? 'bg-blue-600 text-white'
                         : 'border border-gray-300 bg-white hover:bg-gray-50'
                     }`}
@@ -1058,10 +1076,10 @@ const Settings = () => {
                   </button>
                   <button
                     type="button"
-                    disabled={switchingMobileDbMode || mobileDbMode === 'separate'}
-                    onClick={() => handleSetMobileDbMode('separate')}
+                    disabled={saving}
+                    onClick={() => handleSelectMobileDbMode('separate')}
                     className={`px-4 py-2 rounded-md text-sm font-medium disabled:opacity-50 ${
-                      mobileDbMode === 'separate'
+                      pendingMobileDbMode === 'separate'
                         ? 'bg-blue-600 text-white'
                         : 'border border-gray-300 bg-white hover:bg-gray-50'
                     }`}

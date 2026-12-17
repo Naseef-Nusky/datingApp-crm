@@ -30,6 +30,7 @@ export const AuthProvider = ({ children }) => {
 
   const fetchAdminProfile = async () => {
     try {
+      applyCrmApiTarget(getCrmDbTarget());
       const response = await axios.get('/api/auth/me');
       if (response.data?.user && allowedPanelRoles.includes(response.data.user.userType)) {
         setAdmin(response.data.user);

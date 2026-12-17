@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { FaUser } from 'react-icons/fa';
 import PasswordInput from '../../components/PasswordInput';
-import { getCrmDbTarget } from '../crmApiTarget.js';
+import { applyCrmApiTarget, getCrmDbTarget } from '../crmApiTarget.js';
 
 const Login = () => {
   const [username, setUsername] = useState('');
@@ -12,7 +12,13 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
-  const dbTarget = getCrmDbTarget();
+  const [dbTarget, setDbTarget] = useState(() => getCrmDbTarget());
+  const dbChanged = new URLSearchParams(window.location.search).get('dbChanged') === '1';
+
+  useEffect(() => {
+    const target = applyCrmApiTarget(getCrmDbTarget());
+    setDbTarget(target);
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -46,6 +52,11 @@ const Login = () => {
               {dbTarget === 'mobile' ? 'Mobile DB' : 'Common DB'}
             </span>
           </p>
+          {dbChanged ? (
+            <p className="mt-2 text-sm text-gray-700">
+              Database changed. Sign in again to continue.
+            </p>
+          ) : null}
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">

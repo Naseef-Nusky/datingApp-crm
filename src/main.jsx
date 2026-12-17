@@ -5,7 +5,7 @@ import './index.css'
 import { ensureCrmApiTargetHealthy } from './crmApiTarget.js'
 
 async function boot() {
-  // If last session left CRM on mobile DB but worker is down, use common DB so login works.
+  // Keep the saved CRM DB target so a saved switch still points at that DB after reload.
   await ensureCrmApiTargetHealthy()
 
   ReactDOM.createRoot(document.getElementById('root')).render(

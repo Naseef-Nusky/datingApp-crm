@@ -78,24 +78,28 @@ export function setCrmDbTarget(target) {
  * Ask website process whether the MOBILE_PORT worker is up.
  * This is the right production check for RN mode=separate (does not need /__crm_mobile nginx).
  */
+async function fetchJson(url, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    return { status: res.status, data };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function wakeMobileDbWorker(timeoutMs = 25000) {
   const common = getCommonApiBaseUrl();
   const url = `${common}/api/health/mobile-worker`;
   try {
-    const res = await axios.get(url, {
-      timeout: timeoutMs,
-      validateStatus: () => true,
-      baseURL: '',
-    });
+    const res = await fetchJson(url, timeoutMs);
     if (res.status === 200 && res.data?.mobileWorker === 'up') return true;
     // One retry — cold start / ensureMobileWorker can take a few seconds
     if (res.status === 503 || res.data?.mobileWorker === 'down') {
       await new Promise((r) => setTimeout(r, 2000));
-      const res2 = await axios.get(url, {
-        timeout: timeoutMs,
-        validateStatus: () => true,
-        baseURL: '',
-      });
+      const res2 = await fetchJson(url, timeoutMs);
       return res2.status === 200 && res2.data?.mobileWorker === 'up';
     }
     return false;
@@ -116,11 +120,7 @@ export async function isMobileDbApiReachable(timeoutMs = 25000) {
   await wakeMobileDbWorker(timeoutMs);
 
   try {
-    const res = await axios.get(`${base}/api/health`, {
-      timeout: timeoutMs,
-      validateStatus: () => true,
-      baseURL: '',
-    });
+    const res = await fetchJson(`${base}/api/health`, timeoutMs);
     if (res.status !== 200 || res.data?.status !== 'ok') return false;
     if (res.data?.role && res.data.role !== 'mobile') return false;
     return true;
@@ -130,8 +130,8 @@ export async function isMobileDbApiReachable(timeoutMs = 25000) {
 }
 
 /**
- * If CRM was left on mobile DB but worker/proxy is down, switch back to common
- * so login/admin-login works again.
+ * Apply the saved CRM DB target on boot and try to reach the mobile worker.
+ * Keep the saved choice even if the worker is still starting.
  */
 export async function ensureCrmApiTargetHealthy() {
   applyCrmApiTarget();
@@ -140,7 +140,7 @@ export async function ensureCrmApiTargetHealthy() {
   const ok = await isMobileDbApiReachable(25000);
   if (ok) return 'mobile';
 
-  console.warn('[CRM API] mobile DB unreachable after wake — falling back to common DB');
-  applyCrmApiTarget('common');
-  return 'common';
+  // Keep the saved CRM DB choice. Falling back here made a saved mobile switch look like it never applied.
+  console.warn('[CRM API] mobile DB selected but worker is not reachable yet');
+  return 'mobile';
 }
