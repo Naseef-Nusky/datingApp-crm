@@ -25,7 +25,20 @@ const emptyCreateForm = {
   giftSuggestMinHours: 72,
   welcomeEnabled: true,
   favouriteGiftIds: [],
+  onlineDay: 1,
+  isOnline: true,
 };
+
+function dayLabel(day) {
+  if (day == null || day === '' || day === 'offline') return 'Offline group';
+  return `Day ${day}`;
+}
+
+function companionDayValue(c) {
+  const d = c?.onlineDay ?? c?.persona?.onlineDay;
+  if (d == null || d === '') return 'offline';
+  return String(d);
+}
 
 const MAX_AI_PHOTOS = 3;
 const inputClass = 'w-full border rounded-md px-2.5 py-1.5 text-sm';
@@ -208,6 +221,8 @@ function companionToEditForm(c) {
       ? c.persona.favouriteGiftIds.map(String)
       : [],
     isActive: !!c.isActive,
+    isOnline: !!c.profile?.isOnline,
+    onlineDay: companionDayValue(c),
   };
 }
 
@@ -433,9 +448,35 @@ function PersonaFields({ form, setForm, gifts, includeGender = false, includeAct
               checked={!!form.isActive}
               onChange={(e) => set('isActive', e.target.checked)}
             />
-            Active
+            Active (bot working)
           </label>
         )}
+      </div>
+
+      <div>
+        <label className={labelClass}>Online day group</label>
+        <select
+          className={inputClass}
+          value={form.onlineDay ?? 1}
+          onChange={(e) => {
+            const next = e.target.value === 'offline' ? 'offline' : Number(e.target.value);
+            setForm((prev) => ({
+              ...prev,
+              onlineDay: next,
+              isOnline: next === 'offline' ? false : true,
+            }));
+          }}
+        >
+          <option value={1}>Day 1 — first day after signup</option>
+          <option value={2}>Day 2 — second day after signup</option>
+          <option value={3}>Day 3 — third day after signup</option>
+          <option value={4}>Day 4 — fourth day after signup</option>
+          <option value={5}>Day 5 — fifth day after signup</option>
+          <option value="offline">Offline group — always shown offline</option>
+        </select>
+        <p className="text-[10px] text-gray-500 mt-1">
+          Members see Day 1 bots online on their first day after signup, Day 2 on day 2, and so on. After day 5 the cycle repeats. Active bots still reply on every day, including the offline group.
+        </p>
       </div>
     </>
   );
@@ -483,12 +524,17 @@ function PreviewModal({ companion, gifts, onClose, onEdit }) {
                 </span>
                 <span
                   className={`text-[10px] px-1.5 py-0.5 rounded-full ${
-                    companion.profile?.isOnline
-                      ? 'bg-green-100 text-green-800'
-                      : 'bg-gray-100 text-gray-600'
+                    companionDayValue(companion) === 'offline'
+                      ? 'bg-gray-100 text-gray-600'
+                      : 'bg-green-100 text-green-800'
                   }`}
                 >
-                  {companion.profile?.isOnline ? 'Online' : 'Offline'}
+                  {companionDayValue(companion) === 'offline'
+                    ? 'Shown offline'
+                    : `Online on Day ${companionDayValue(companion)}`}
+                </span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                  {dayLabel(companion.onlineDay ?? companion.persona?.onlineDay)}
                 </span>
                 <span
                   className={`text-[10px] px-1.5 py-0.5 rounded-full ${
@@ -497,7 +543,7 @@ function PreviewModal({ companion, gifts, onClose, onEdit }) {
                       : 'bg-amber-100 text-amber-800'
                   }`}
                 >
-                  {companion.isActive ? 'Active' : 'Inactive'}
+                  {companion.isActive ? 'Bot working' : 'Inactive'}
                 </span>
                 <span
                   className={`text-[10px] px-1.5 py-0.5 rounded-full ${
@@ -680,11 +726,43 @@ export default function AiCompanions() {
   const [chatsCompanion, setChatsCompanion] = useState(null);
   const [chats, setChats] = useState([]);
   const [chatsLoading, setChatsLoading] = useState(false);
+  const [dayFilter, setDayFilter] = useState('all');
+  const [presenceFilter, setPresenceFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('active');
+  const [nameFilter, setNameFilter] = useState('');
 
   const editingCompanion = useMemo(
     () => companions.find((c) => c.id === editingId) || null,
     [companions, editingId]
   );
+
+  const visibleCompanions = useMemo(() => {
+    const query = nameFilter.trim().toLowerCase();
+    return companions.filter((c) => {
+      const day = companionDayValue(c);
+      const appearsOnMemberDay = day !== 'offline';
+      const working = !!c.isActive && c.persona?.isActive !== false;
+      if (statusFilter === 'active' && !working) return false;
+      if (statusFilter === 'inactive' && working) return false;
+      if (dayFilter === 'offline' && day !== 'offline') return false;
+      if (dayFilter !== 'all' && dayFilter !== 'offline' && day !== String(dayFilter)) return false;
+      if (presenceFilter === 'online' && !appearsOnMemberDay) return false;
+      if (presenceFilter === 'offline' && appearsOnMemberDay) return false;
+      if (query) {
+        const haystack = [
+          c.profile?.firstName,
+          c.profile?.lastName,
+          c.email,
+          c.persona?.displayLabel,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    });
+  }, [companions, dayFilter, presenceFilter, statusFilter, nameFilter]);
   const previewCompanion = useMemo(
     () => companions.find((c) => c.id === previewId) || null,
     [companions, previewId]
@@ -730,15 +808,6 @@ export default function AiCompanions() {
       await load();
     } catch (e) {
       alert(e.response?.data?.message || 'Update failed');
-    }
-  };
-
-  const toggleOnline = async (id, currentlyOnline) => {
-    try {
-      await axios.put(`/api/admin/ai-companions/${id}`, { isOnline: !currentlyOnline });
-      await load();
-    } catch (e) {
-      alert(e.response?.data?.message || 'Failed to update online status');
     }
   };
 
@@ -841,6 +910,8 @@ export default function AiCompanions() {
         welcomeEnabled: editForm.welcomeEnabled,
         favouriteGiftIds: editForm.favouriteGiftIds,
         isActive: editForm.isActive,
+        isOnline: !!editForm.isOnline,
+        onlineDay: editForm.onlineDay === 'offline' ? null : Number(editForm.onlineDay) || null,
         photos: editExistingPhotos,
       });
       if (editPendingPhotos.length) {
@@ -866,7 +937,11 @@ export default function AiCompanions() {
     e.preventDefault();
     setCreating(true);
     try {
-      const res = await axios.post('/api/admin/ai-companions', form);
+      const res = await axios.post('/api/admin/ai-companions', {
+        ...form,
+        onlineDay: form.onlineDay === 'offline' ? null : Number(form.onlineDay) || 1,
+        isOnline: !!form.isOnline,
+      });
       const userId = res.data?.user?.id;
       if (userId && createPendingPhotos.length) {
         await uploadPhotosForUser(
@@ -904,7 +979,7 @@ export default function AiCompanions() {
     <div className="p-3 sm:p-6 max-w-6xl mx-auto">
       <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mb-1 sm:mb-2">AI Companions</h1>
       <p className="text-xs sm:text-sm text-gray-600 mb-4 sm:mb-6">
-        Manage AI dating profiles, gift favourites, and the weekly callback queue.
+        Manage AI dating profiles, signup-day groups, gift favourites, and the weekly callback queue. Day 1 bots appear online on a new member’s first day; Day 2–5 follow on later days. Active bots reply even when shown offline.
       </p>
 
       <div className="flex flex-wrap gap-1.5 sm:gap-2 mb-4 sm:mb-6 overflow-x-auto pb-1 -mx-1 px-1">
@@ -935,16 +1010,57 @@ export default function AiCompanions() {
 
       {!loading && tab === 'profiles' && (
         <div className="space-y-2 sm:space-y-3">
-          <p className="text-xs sm:text-sm text-gray-500">
-            {companions.length} AI companion{companions.length === 1 ? '' : 's'}
-          </p>
-          {companions.length === 0 && (
+          <div className="flex flex-wrap gap-2 items-center">
+            <p className="text-xs sm:text-sm text-gray-500">
+              {visibleCompanions.length} of {companions.length} AI companion
+              {companions.length === 1 ? '' : 's'}
+            </p>
+            <input
+              type="search"
+              value={nameFilter}
+              onChange={(e) => setNameFilter(e.target.value)}
+              placeholder="Filter by name"
+              className="border rounded-md px-2 py-1 text-xs min-w-[140px] sm:min-w-[180px]"
+            />
+            <select
+              className="border rounded-md px-2 py-1 text-xs"
+              value={dayFilter}
+              onChange={(e) => setDayFilter(e.target.value)}
+            >
+              <option value="all">All days</option>
+              <option value="1">Day 1</option>
+              <option value="2">Day 2</option>
+              <option value="3">Day 3</option>
+              <option value="4">Day 4</option>
+              <option value="5">Day 5</option>
+              <option value="offline">Offline group</option>
+            </select>
+            <select
+              className="border rounded-md px-2 py-1 text-xs"
+              value={presenceFilter}
+              onChange={(e) => setPresenceFilter(e.target.value)}
+            >
+              <option value="all">All appearance</option>
+              <option value="online">Online on member day</option>
+              <option value="offline">Always shown offline</option>
+            </select>
+            <select
+              className="border rounded-md px-2 py-1 text-xs"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="active">Working bots</option>
+              <option value="inactive">Inactive</option>
+              <option value="all">Working + inactive</option>
+            </select>
+          </div>
+          {visibleCompanions.length === 0 && (
             <p className="text-gray-500 text-sm">
-              No AI companions yet. Create one or run the seed script.
+              No AI companions match this filter.
             </p>
           )}
-          {companions.map((c) => {
-            const online = !!c.profile?.isOnline;
+          {visibleCompanions.map((c) => {
+            const appearsOnMemberDay = companionDayValue(c) !== 'offline';
             const img = photoUrl(c);
             const photos = Array.isArray(c.profile?.photos) ? c.profile.photos : [];
             return (
@@ -975,17 +1091,22 @@ export default function AiCompanions() {
                       </span>
                       <span
                         className={`text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full ${
-                          online ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
+                          appearsOnMemberDay ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
                         }`}
                       >
-                        {online ? 'Online' : 'Offline'}
+                        {companionDayValue(c) === 'offline'
+                          ? 'Shown offline'
+                          : `Online on Day ${companionDayValue(c)}`}
+                      </span>
+                      <span className="text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                        {dayLabel(c.onlineDay ?? c.persona?.onlineDay)}
                       </span>
                       <span
                         className={`text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full ${
                           c.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
                         }`}
                       >
-                        {c.isActive ? 'Active' : 'Inactive'}
+                        {c.isActive ? 'Bot working' : 'Inactive'}
                       </span>
                       <span
                         className={`text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full ${
@@ -1048,18 +1169,6 @@ export default function AiCompanions() {
                     className={`${actionBtn} flex-1 sm:flex-none bg-blue-600 text-white`}
                   >
                     Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleOnline(c.id, online)}
-                    className={`${actionBtn} flex-1 sm:flex-none ${
-                      online
-                        ? 'bg-green-100 text-green-800'
-                        : 'bg-gray-100 text-gray-700 border border-gray-200'
-                    }`}
-                    title={online ? 'Set offline' : 'Set online'}
-                  >
-                    {online ? 'Set offline' : 'Set online'}
                   </button>
                   <button
                     type="button"

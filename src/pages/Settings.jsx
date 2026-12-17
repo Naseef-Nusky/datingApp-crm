@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { FaSave, FaCog, FaShieldAlt, FaBell, FaTags, FaDatabase } from 'react-icons/fa';
 import {
@@ -10,16 +10,28 @@ import {
 import { useAuth } from '../context/AuthContext';
 
 const DEFAULT_PACKS = [
-  { plan: 'basic', creditsLabel: '150 Credits/Mo', wasPrice: '69', price: '19.99', save: 'SAVE 66%' },
-  { plan: 'premium', creditsLabel: '600 Credits/Mo', wasPrice: '179', price: '149', save: 'SAVE 16%' },
-  { plan: 'vip', creditsLabel: '1500 Credits/Mo', wasPrice: '369', price: '299', save: 'SAVE 16%' },
+  { plan: 'basic', creditsLabel: '150 Credits/Mo', wasPrice: '', price: '18.75', perDay: '0.63', save: '' },
+  { plan: 'premium', creditsLabel: '600 Credits/Mo', wasPrice: '', price: '126.00', perDay: '4.00', save: '' },
+  { plan: 'vip', creditsLabel: '1500 Credits/Mo', wasPrice: '', price: '285.00', perDay: '9.10', save: '' },
 ];
 
+function perDayForPack(pack) {
+  if (pack?.perDay) return String(pack.perDay);
+  const fallback = DEFAULT_PACKS.find(
+    (item) => item.plan === pack?.plan && String(item.price) === String(pack?.price)
+  );
+  if (fallback?.perDay) return fallback.perDay;
+  const price = Number(String(pack?.price ?? '').replace(/[^0-9.]/g, ''));
+  if (Number.isFinite(price) && price > 0) return (price / 30).toFixed(2);
+  return '';
+}
+
 const DEFAULT_REFILL_PACKS = [
-  { id: 'p20', credits: 20, price: 16, saveLabel: 'SAVE 20%', badge: 'BESTSELLER', imageUrl: '' },
-  { id: 'p50', credits: 50, price: 39, saveLabel: 'SAVE 17%', badge: '', imageUrl: '' },
-  { id: 'p160', credits: 160, price: 99, saveLabel: 'SAVE 16%', badge: '', imageUrl: '' },
-  { id: 'p1000', credits: 1000, price: 480, saveLabel: 'SAVE 16%', badge: 'BEST VALUE', imageUrl: '' },
+  { id: 'p20', credits: 20, price: 12, saveLabel: '', offPercent: 25, offLabel: '25% OFF', wasPrice: '16.00', badge: '', imageUrl: '' },
+  { id: 'p60', credits: 60, price: 33, saveLabel: '', offPercent: 25, offLabel: '25% OFF', wasPrice: '44.00', badge: '', imageUrl: '' },
+  { id: 'p175', credits: 175, price: 86, saveLabel: '', offPercent: 25, offLabel: '25% OFF', wasPrice: '114.67', badge: 'POPULAR', imageUrl: '' },
+  { id: 'p420', credits: 420, price: 194, saveLabel: '', offPercent: 25, offLabel: '25% OFF', wasPrice: '258.67', badge: '', imageUrl: '' },
+  { id: 'p1000', credits: 1000, price: 425, saveLabel: '', offPercent: 25, offLabel: '25% OFF', wasPrice: '566.67', badge: 'BEST VALUE', imageUrl: '' },
 ];
 
 function getSavePercent(wasPrice, price) {
@@ -27,6 +39,49 @@ function getSavePercent(wasPrice, price) {
   const p = parseFloat(String(price).replace(/[^0-9.]/g, '')) || 0;
   if (was <= 0 || p >= was) return 0;
   return Math.round(((was - p) / was) * 100);
+}
+
+function money2(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 100) / 100;
+}
+
+function parseOffPercent(pack) {
+  if (pack?.offPercent !== '' && pack?.offPercent != null && Number.isFinite(Number(pack.offPercent))) {
+    return Math.max(0, Math.min(99, Number(pack.offPercent)));
+  }
+  const match = String(pack?.offLabel || pack?.saveLabel || '').match(/(\d+(?:\.\d+)?)\s*%/);
+  if (!match) return 0;
+  return Math.max(0, Math.min(99, Number(match[1])));
+}
+
+function calcWasPrice(price, offPercent) {
+  const selling = money2(price);
+  const off = Number(offPercent) || 0;
+  if (selling <= 0 || off <= 0 || off >= 100) return '';
+  return money2(selling / (1 - off / 100)).toFixed(2);
+}
+
+function normalizeRefillPackOffer(pack = {}) {
+  const price = money2(pack.price);
+  let was = money2(pack.wasPrice);
+  let off = parseOffPercent(pack);
+  if (was > price && price > 0) {
+    off = getSavePercent(was, price);
+  } else if (off > 0 && price > 0) {
+    was = money2(calcWasPrice(price, off));
+  } else {
+    was = 0;
+    off = 0;
+  }
+  return {
+    ...pack,
+    price,
+    wasPrice: was > price ? money2(was).toFixed(2) : '',
+    offPercent: off > 0 ? off : '',
+    offLabel: off > 0 ? `${off}% OFF` : '',
+  };
 }
 
 function creditsDisplayValue(creditsLabel) {
@@ -62,12 +117,20 @@ const Settings = () => {
     allowFreeUserChatSend: true,
     lockReceivedChatForFreeUsers: true,
     // Subscription modal (Upgrade modal)
-    subscriptionModalTitle: 'Subscribe to a Monthly Credit Pack & Date FREELY!',
-    subscriptionStep1Title: '1. Choose Monthly Credit Pack Size:',
-    subscriptionStep2Title: '2. Get Bonuses:',
+    subscriptionModalTitle: 'Real chemistry starts with a conversation',
+    subscriptionStep1Title: 'Get to know someone new or pick up where you left off with a monthly credit pack from Vantage Dating.',
+    subscriptionStep2Title: 'Get to know each other better',
     subscriptionPacks: DEFAULT_PACKS,
     // Refill popup packs
     refillPacks: DEFAULT_REFILL_PACKS,
+    creditsOfferEnabled: true,
+    creditsOfferButtonText: '25%+ OFF CREDITS',
+    creditsOfferShowTimer: false,
+    creditsOfferEndsAt: '',
+  });
+  const previousOfferRef = useRef({
+    creditsOfferButtonText: '25%+ OFF CREDITS',
+    creditsOfferEndsAt: '',
   });
   const [saving, setSaving] = useState(false);
   const [mobileDbMode, setMobileDbMode] = useState('separate');
@@ -87,8 +150,11 @@ const Settings = () => {
   const handlePackChange = (packIndex, field, value) => {
     setSettings((prev) => {
       const packs = [...(prev.subscriptionPacks || DEFAULT_PACKS)];
-      if (!packs[packIndex]) packs[packIndex] = { plan: ['basic', 'premium', 'vip'][packIndex], creditsLabel: '', wasPrice: '', price: '', save: '' };
+      if (!packs[packIndex]) packs[packIndex] = { plan: ['basic', 'premium', 'vip'][packIndex], creditsLabel: '', wasPrice: '', price: '', perDay: '', save: '' };
       packs[packIndex] = { ...packs[packIndex], [field]: value };
+      if (field === 'price') {
+        packs[packIndex].perDay = perDayForPack({ ...packs[packIndex], perDay: '' });
+      }
       return { ...prev, subscriptionPacks: packs };
     });
   };
@@ -102,11 +168,24 @@ const Settings = () => {
           credits: 0,
           price: 0,
           saveLabel: '',
+          offPercent: 25,
+          offLabel: '25% OFF',
+          wasPrice: '',
           badge: '',
           imageUrl: '',
         };
       }
-      packs[packIndex] = { ...packs[packIndex], [field]: value };
+      const next = { ...packs[packIndex], [field]: value };
+      if (field === 'price' || field === 'offPercent') {
+        const off = Number(next.offPercent) || 0;
+        next.wasPrice = calcWasPrice(next.price, off);
+        next.offLabel = off > 0 ? `${Math.round(off)}% OFF` : '';
+      } else if (field === 'wasPrice') {
+        const off = getSavePercent(value, next.price);
+        next.offPercent = off > 0 ? off : '';
+        next.offLabel = off > 0 ? `${off}% OFF` : '';
+      }
+      packs[packIndex] = next;
       return { ...prev, refillPacks: packs };
     });
   };
@@ -144,6 +223,9 @@ const Settings = () => {
         credits: 0,
         price: 0,
         saveLabel: '',
+        offPercent: 25,
+        offLabel: '25% OFF',
+        wasPrice: '',
         badge: '',
         imageUrl: '',
       };
@@ -175,10 +257,25 @@ const Settings = () => {
           axios.get('/api/admin/mobile-db-settings', { headers }),
         ]);
         if (creditRes.data?.settings) {
+          const incomingPacks = Array.isArray(creditRes.data.settings.subscriptionPacks)
+            ? creditRes.data.settings.subscriptionPacks
+            : DEFAULT_PACKS;
           setSettings((prev) => ({
             ...prev,
             ...creditRes.data.settings,
+            subscriptionPacks: incomingPacks.map((pack) => ({
+              ...pack,
+              perDay: perDayForPack(pack),
+            })),
+            refillPacks: (Array.isArray(creditRes.data.settings.refillPacks)
+              ? creditRes.data.settings.refillPacks
+              : DEFAULT_REFILL_PACKS
+            ).map((pack) => normalizeRefillPackOffer(pack)),
           }));
+          previousOfferRef.current = {
+            creditsOfferButtonText: String(creditRes.data.settings.creditsOfferButtonText || '').trim() || previousOfferRef.current.creditsOfferButtonText,
+            creditsOfferEndsAt: String(creditRes.data.settings.creditsOfferEndsAt || '').trim() || previousOfferRef.current.creditsOfferEndsAt,
+          };
         }
         if (siteRes.data?.settings) {
           setSettings((prev) => ({
@@ -284,6 +381,7 @@ const Settings = () => {
         return {
           ...pack,
           creditsLabel: creditsLabelForSave(pack.creditsLabel),
+          perDay: perDayForPack(pack),
           save: `SAVE ${savePercent}%`,
         };
       });
@@ -300,9 +398,17 @@ const Settings = () => {
         allowFreeUserChatSend: settings.allowFreeUserChatSend !== false,
         lockReceivedChatForFreeUsers: settings.lockReceivedChatForFreeUsers !== false,
         subscriptionPacks,
-        refillPacks: settings.refillPacks || DEFAULT_REFILL_PACKS,
+        refillPacks: (settings.refillPacks || DEFAULT_REFILL_PACKS).map((pack) => normalizeRefillPackOffer(pack)),
+        creditsOfferEnabled: settings.creditsOfferEnabled !== false,
+        creditsOfferButtonText: String(settings.creditsOfferButtonText || '').trim() || previousOfferRef.current.creditsOfferButtonText,
+        creditsOfferShowTimer: settings.creditsOfferShowTimer === true,
+        creditsOfferEndsAt: String(settings.creditsOfferEndsAt || '').trim() || previousOfferRef.current.creditsOfferEndsAt,
       };
       const headers = getAuthHeaders();
+      previousOfferRef.current = {
+        creditsOfferButtonText: payload.creditsOfferButtonText,
+        creditsOfferEndsAt: payload.creditsOfferEndsAt,
+      };
       await Promise.all([
         axios.put('/api/admin/credit-settings', payload, { headers }),
         axios.put(
@@ -540,6 +646,53 @@ const Settings = () => {
           <section>
             <div className="flex items-center space-x-2 mb-4">
               <FaTags className="text-admin-primary" />
+              <h3 className="text-lg font-semibold text-gray-800">Header credits offer button</h3>
+            </div>
+            <p className="text-sm text-gray-500 mb-4 pl-8">
+              This is the header button members tap to open the upgrade or refill popup. Leave a field empty to keep the previous saved text or end time. The header uses the previous Upgrade Account / Refill Account labels until offer text is added.
+            </p>
+            <div className="space-y-4 pl-8">
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={settings.creditsOfferEnabled !== false}
+                  onChange={(e) => handleChange('creditsOfferEnabled', e.target.checked)}
+                />
+                Show the offer button
+              </label>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Button text</label>
+                <input
+                  type="text"
+                  value={settings.creditsOfferButtonText || ''}
+                  onChange={(e) => handleChange('creditsOfferButtonText', e.target.value)}
+                  placeholder="25%+ OFF CREDITS"
+                  className="w-full max-w-md px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-admin-primary"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={settings.creditsOfferShowTimer === true}
+                  onChange={(e) => handleChange('creditsOfferShowTimer', e.target.checked)}
+                />
+                Show countdown on the button
+              </label>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Offer ends at</label>
+                <input
+                  type="datetime-local"
+                  value={settings.creditsOfferEndsAt ? String(settings.creditsOfferEndsAt).slice(0, 16) : ''}
+                  onChange={(e) => handleChange('creditsOfferEndsAt', e.target.value)}
+                  className="w-full max-w-md px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-admin-primary"
+                />
+              </div>
+            </div>
+          </section>
+
+          <section>
+            <div className="flex items-center space-x-2 mb-4">
+              <FaTags className="text-admin-primary" />
               <h3 className="text-lg font-semibold text-gray-800">Subscription Modal (Upgrade)</h3>
             </div>
             <p className="text-sm text-gray-500 mb-4 pl-8">
@@ -551,7 +704,7 @@ const Settings = () => {
                 {(settings.subscriptionPacks || DEFAULT_PACKS).map((pack, idx) => (
                   <div key={idx} className="mb-4 p-3 border border-gray-200 rounded-lg bg-gray-50 space-y-2">
                     <span className="text-xs font-medium text-gray-500 uppercase">Pack {idx + 1}</span>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
                       <div className="flex flex-col space-y-1">
                         <span className="text-xs font-medium text-gray-600">Credits</span>
                         <input
@@ -582,6 +735,16 @@ const Settings = () => {
                           className="px-3 py-2 border border-gray-300 rounded-md text-sm"
                         />
                       </div>
+                      <div className="flex flex-col space-y-1">
+                        <span className="text-xs font-medium text-gray-600">USD per day</span>
+                        <input
+                          type="text"
+                          placeholder="e.g. 0.63"
+                          value={pack.perDay ?? perDayForPack(pack)}
+                          onChange={(e) => handlePackChange(idx, 'perDay', e.target.value)}
+                          className="px-3 py-2 border border-gray-300 rounded-md text-sm"
+                        />
+                      </div>
                       <div className="px-3 py-2 border border-gray-200 rounded-md text-sm bg-gray-100 text-gray-700 font-medium flex items-center">
                         SAVE {getSavePercent(pack.wasPrice, pack.price)}%
                       </div>
@@ -598,7 +761,7 @@ const Settings = () => {
               <h3 className="text-lg font-semibold text-gray-800">Refill Popup Packs</h3>
             </div>
             <p className="text-sm text-gray-500 mb-4 pl-8">
-              Configure one-time credit refill packs (credits, price, label, and image) shown in the refill popup.
+              Configure one-time credit refill packs shown in the refill popup. Price is what members pay. OFF % and was-price calculate from each other.
             </p>
             <div className="space-y-4 pl-8">
               <div className="flex items-center justify-between mb-2">
@@ -627,7 +790,7 @@ const Settings = () => {
                       </button>
                     )}
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
+                  <div className="grid grid-cols-1 md:grid-cols-6 gap-2">
                     <div className="flex flex-col space-y-1">
                       <span className="text-xs font-medium text-gray-600">Credits</span>
                       <input
@@ -650,12 +813,27 @@ const Settings = () => {
                       />
                     </div>
                     <div className="flex flex-col space-y-1">
-                      <span className="text-xs font-medium text-gray-600">Save label</span>
+                      <span className="text-xs font-medium text-gray-600">OFF %</span>
                       <input
-                        type="text"
-                        placeholder="e.g. SAVE 20%"
-                        value={pack.saveLabel ?? ''}
-                        onChange={(e) => handleRefillPackChange(idx, 'saveLabel', e.target.value)}
+                        type="number"
+                        min={0}
+                        max={99}
+                        step="1"
+                        placeholder="e.g. 25"
+                        value={pack.offPercent ?? ''}
+                        onChange={(e) => handleRefillPackChange(idx, 'offPercent', e.target.value === '' ? '' : parseFloat(e.target.value))}
+                        className="px-3 py-2 border border-gray-300 rounded-md text-sm"
+                      />
+                    </div>
+                    <div className="flex flex-col space-y-1">
+                      <span className="text-xs font-medium text-gray-600">Was price (USD)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        placeholder="calculated"
+                        value={pack.wasPrice ?? ''}
+                        onChange={(e) => handleRefillPackChange(idx, 'wasPrice', e.target.value)}
                         className="px-3 py-2 border border-gray-300 rounded-md text-sm"
                       />
                     </div>
@@ -668,6 +846,7 @@ const Settings = () => {
                       >
                         <option value="">None</option>
                         <option value="BESTSELLER">BESTSELLER</option>
+                        <option value="POPULAR">POPULAR</option>
                         <option value="BEST VALUE">BEST VALUE</option>
                       </select>
                     </div>
@@ -694,6 +873,17 @@ const Settings = () => {
                       </label>
                     </div>
                   </div>
+                  <p className="text-xs text-gray-600">
+                    {normalizeRefillPackOffer(pack).offPercent
+                      ? `${normalizeRefillPackOffer(pack).offLabel}: members pay $${money2(pack.price).toFixed(2)} instead of $${normalizeRefillPackOffer(pack).wasPrice}`
+                      : 'No discount. Members pay the pack price.'}
+                    {Number(pack.credits) > 0 && Number(pack.price) > 0
+                      ? ` · ${(money2(pack.price) / Number(pack.credits)).toFixed(2)} USD per Credit`
+                      : ''}
+                    {normalizeRefillPackOffer(pack).wasPrice && Number(pack.credits) > 0
+                      ? ` (was ${(money2(normalizeRefillPackOffer(pack).wasPrice) / Number(pack.credits)).toFixed(2)})`
+                      : ''}
+                  </p>
                 </div>
               ))}
             </div>
