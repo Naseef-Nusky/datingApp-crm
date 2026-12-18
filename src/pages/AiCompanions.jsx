@@ -30,7 +30,7 @@ const emptyCreateForm = {
 };
 
 function dayLabel(day) {
-  if (day == null || day === '' || day === 'offline') return 'Offline group';
+  if (day == null || day === '' || day === 'offline') return 'Offline bots';
   return `Day ${day}`;
 }
 
@@ -467,15 +467,15 @@ function PersonaFields({ form, setForm, gifts, includeGender = false, includeAct
             }));
           }}
         >
-          <option value={1}>Day 1 — first day after signup</option>
-          <option value={2}>Day 2 — second day after signup</option>
-          <option value={3}>Day 3 — third day after signup</option>
-          <option value={4}>Day 4 — fourth day after signup</option>
-          <option value={5}>Day 5 — fifth day after signup</option>
-          <option value="offline">Offline group — always shown offline</option>
+          <option value={1}>Day 1 — online new members, day 1</option>
+          <option value={2}>Day 2 — online new members, day 2</option>
+          <option value={3}>Day 3 — online new members, day 3</option>
+          <option value={4}>Day 4 — online new members, day 4</option>
+          <option value={5}>Day 5 — online new members, day 5</option>
+          <option value="offline">Offline bots — newly joined members who are offline</option>
         </select>
         <p className="text-[10px] text-gray-500 mt-1">
-          Members see Day 1 bots online on their first day after signup, Day 2 on day 2, and so on. After day 5 the cycle repeats. Active bots still reply on every day, including the offline group.
+          All AI companions always appear online. Day 1–5 bots are preferred when a new member is online. Offline bots are preferred when a newly joined member is offline (around 11:00, 13:00, 19:00 local). Active bots still reply if messaged.
         </p>
       </div>
     </>
@@ -530,8 +530,8 @@ function PreviewModal({ companion, gifts, onClose, onEdit }) {
                   }`}
                 >
                   {companionDayValue(companion) === 'offline'
-                    ? 'Shown offline'
-                    : `Online on Day ${companionDayValue(companion)}`}
+                    ? 'Offline outreach'
+                    : `Online outreach Day ${companionDayValue(companion)}`}
                 </span>
                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800">
                   {dayLabel(companion.onlineDay ?? companion.persona?.onlineDay)}
@@ -979,7 +979,7 @@ export default function AiCompanions() {
     <div className="p-3 sm:p-6 max-w-6xl mx-auto">
       <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mb-1 sm:mb-2">AI Companions</h1>
       <p className="text-xs sm:text-sm text-gray-600 mb-4 sm:mb-6">
-        Manage AI dating profiles, signup-day groups, gift favourites, and the weekly callback queue. Day 1 bots appear online on a new member’s first day; Day 2–5 follow on later days. Active bots reply even when shown offline.
+        Manage AI dating profiles, day/offline outreach groups, gift favourites, and the weekly callback queue. Day 1–5 bots message online new members; Offline bots message newly joined members who are offline. All AI companions always appear online.
       </p>
 
       <div className="flex flex-wrap gap-1.5 sm:gap-2 mb-4 sm:mb-6 overflow-x-auto pb-1 -mx-1 px-1">
@@ -1033,16 +1033,16 @@ export default function AiCompanions() {
               <option value="3">Day 3</option>
               <option value="4">Day 4</option>
               <option value="5">Day 5</option>
-              <option value="offline">Offline group</option>
+              <option value="offline">Offline bots</option>
             </select>
             <select
               className="border rounded-md px-2 py-1 text-xs"
               value={presenceFilter}
               onChange={(e) => setPresenceFilter(e.target.value)}
             >
-              <option value="all">All appearance</option>
-              <option value="online">Online on member day</option>
-              <option value="offline">Always shown offline</option>
+              <option value="all">All outreach groups</option>
+              <option value="online">Day 1–5 online outreach</option>
+              <option value="offline">Offline outreach bots</option>
             </select>
             <select
               className="border rounded-md px-2 py-1 text-xs"
@@ -1095,8 +1095,8 @@ export default function AiCompanions() {
                         }`}
                       >
                         {companionDayValue(c) === 'offline'
-                          ? 'Shown offline'
-                          : `Online on Day ${companionDayValue(c)}`}
+                          ? 'Offline outreach'
+                          : `Online outreach Day ${companionDayValue(c)}`}
                       </span>
                       <span className="text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800">
                         {dayLabel(c.onlineDay ?? c.persona?.onlineDay)}
